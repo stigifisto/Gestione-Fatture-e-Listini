@@ -182,6 +182,12 @@
     <Compile Include="frmSceltaAnalisiPrezzi.Designer.vb">
       <DependentUpon>frmSceltaAnalisiPrezzi.vb</DependentUpon>
     </Compile>
+    <Compile Include="frmEsportaFattureMD.vb">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="frmEsportaFattureMD.Designer.vb">
+      <DependentUpon>frmEsportaFattureMD.vb</DependentUpon>
+    </Compile>
     <Compile Include="frmMain.vb">
       <SubType>Form</SubType>
     </Compile>
@@ -195,6 +201,7 @@
     <Compile Include="ModuloStampaAnomalie.vb" />
     <Compile Include="ModuloEsportaAnomalie.vb" />
     <Compile Include="ModuloRichiestaMassivaXml.vb" />
+    <Compile Include="ModuloEsportaFattureMD.vb" />
     <Compile Include="My Project\ApplicationEvents.vb" />
     <Compile Include="My Project\AssemblyInfo.vb" />
     <Compile Include="My Project\Application.Designer.vb">
@@ -246,6 +253,7 @@
     <None Include="Resources\FattureElettroniche.png" />
     <None Include="Resources\AnalisiPrezzi.png" />
     <None Include="Resources\Impostazioni.png" />
+    <None Include="Resources\EsportaFattureMD.png" />
     <None Include="Resources\AppIcon.ico" />
   </ItemGroup>
   <ItemGroup>

@@ -12,6 +12,7 @@ Public Class frmMain
             ("CONSOLIDAMENTO DATI", My.Resources.ConsolidamentoDati, AddressOf ApriConsolidamentoDati),
             ("IMPORTAZIONE FATTURE ELETTRONICHE", My.Resources.FattureElettroniche, AddressOf ApriImportFattureElettroniche),
             ("ANALISI PREZZI FATTURE", My.Resources.AnalisiPrezzi, AddressOf ApriAnalisiPrezziFatture),
+            ("EXPORT FATTURE MD", My.Resources.EsportaFattureMD, AddressOf ApriEsportaFattureMD),
             ("IMPOSTAZIONI", My.Resources.Impostazioni, AddressOf ApriImpostazioni)
         }
 
@@ -84,6 +85,11 @@ Public Class frmMain
     Private Sub ApriAnalisiPrezziFatture()
         Dim frm As New frmSceltaAnalisiPrezzi()
         frm.ShowDialog(Me)
+    End Sub
+
+    Private Sub ApriEsportaFattureMD()
+        Dim frm As New frmEsportaFattureMD()
+        frm.Show(Me)
     End Sub
 
     Private Sub ApriImpostazioni()
