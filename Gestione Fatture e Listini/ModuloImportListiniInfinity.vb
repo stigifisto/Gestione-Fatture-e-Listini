@@ -39,7 +39,7 @@ Module ModuloImportListiniInfinity
                                 "FROM inadati.oalia01l left join inadati.anfrn03l on liasoc=frnsocieta and liafor=frnksc left join " &
                                 "pjgruppo.ansog01l on frnsogg=sogsogg left join inadati.oacof01l on liasoc=cofsoc and liacod=cofcod and liafor=coffor left join pjgruppo.anatb00f " &
                                 "on atbazi=liasoc and CONCAT(LIALIS,LIAVAL)=substring( ATBKEY, 10, 5) and atbcod='F01' " &
-                                $" where liasoc='GRD' and LIALIS IN ('01', '02', '03', '04' , '05') and liaval='EUR ' And frnfiliale='0'  And liadai>='{dataInizio:yyyy-MM-dd}'" &
+                                $" where liasoc='GRD' and LIALIS NOT LIKE 'P%' and liaval='EUR ' And frnfiliale='0'  And liadai>='{dataInizio:yyyy-MM-dd}'" &
                                 " and COFCOF is not null ORDER BY LIALIS, LIAFOR, COFCOF, LIADAI        "
             Using cmd As New OleDbCommand(sql, conn)
                 Using reader As OleDbDataReader = cmd.ExecuteReader(CommandBehavior.SequentialAccess)

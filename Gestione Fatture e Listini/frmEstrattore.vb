@@ -129,7 +129,8 @@ Public Class FrmEstrattore
             New Fornitore("Avimecc", "00001632"),
             New Fornitore("Avimecc Coop Calabria", "00001632"),
             New Fornitore("Avimecc Coop Sicilia", "00001632"),
-            New Fornitore("Cinque Stelle", "00000447")
+            New Fornitore("Cinque Stelle", "00000447"),
+            New Fornitore("Inalca Sicilia", "00007003")
         }
 
         cmbFornitori.DataSource = listaFornitori
@@ -152,6 +153,7 @@ Public Class FrmEstrattore
             New Fornitore("Cinque Stelle", "00000447"),
             New Fornitore("Inalca", "00007003"),
             New Fornitore("Inalca Suino", "00007003"),
+            New Fornitore("Inalca Sicilia", "00007003"),
             New Fornitore("Fiorani", "00008411"),
             New Fornitore("C.C.M.", "00009638")
         }
@@ -461,6 +463,8 @@ Public Class FrmEstrattore
                 lialis = "05"
             Case "Avimecc Coop Sicilia"
                 lialis = "04"
+            Case "Inalca Sicilia"
+                lialis = "ME"
             Case Else
                 lialis = "01"
         End Select
@@ -641,8 +645,9 @@ Public Class FrmEstrattore
     ' Nei listini AIA il prezzo caricato su AS400 è il "Listino Nuovo" (colonna Netto); le
     ' promozioni hanno un proprio periodo (data bolla dal/al), che può iniziare prima della
     ' data di validità del listino, e vengono quindi salvate a parte in Promozioni_Acquisto_Aia.
+    ' Stesso trattamento per il listino Inalca Sicilia (Prz.fix e sconti ScKg con il loro periodo).
     Private Function HaPromozioniAia(dt As DataTable) As Boolean
-        Return cmbLiafor.Text.StartsWith("Aia", StringComparison.OrdinalIgnoreCase) AndAlso
+        Return (cmbLiafor.Text.StartsWith("Aia", StringComparison.OrdinalIgnoreCase) OrElse cmbLiafor.Text = "Inalca Sicilia") AndAlso
                dt.Columns.Contains("PromoPrezzo") AndAlso dt.Columns.Contains("PromoDal") AndAlso dt.Columns.Contains("PromoAl")
     End Function
 
@@ -723,7 +728,7 @@ Public Class FrmEstrattore
             Return "Errore nel salvataggio delle promozioni (nessuna promozione salvata): " & ex.Message
         End Try
 
-        Dim msg As String = $"Promozioni AIA:{vbCrLf}" &
+        Dim msg As String = $"Promozioni {cmbLiafor.Text}:{vbCrLf}" &
                             $"  Nuove:      {inserite}{vbCrLf}" &
                             $"  Aggiornate: {aggiornate}{vbCrLf}" &
                             $"  Già presenti: {invariate}"
@@ -745,12 +750,12 @@ Public Class FrmEstrattore
     End Class
 
     ' Le promo del listino vanno anche su AS400 (OALIA£2L) in un listino dedicato, P + numero del
-    ' listino di provenienza (01 -> P1, 03 -> P3...), con il loro periodo reale LIADAI-LIADAF.
+    ' listino di provenienza (01 -> P1, 03 -> P3...; ME -> PM), con il loro periodo reale LIADAI-LIADAF.
     ' La riga è identificata da fornitore + listino + articolo + UM + data inizio: una promo già
     ' caricata da un listino precedente viene aggiornata solo se cambiano prezzo o data fine
     ' (es. promo prolungata), così da non creare duplicati.
     Private Function SalvaPromozioniAiaSuAs400(promo As List(Of PromoAia), liafor As String, lialis As String) As String
-        Dim lialisPromo As String = "P" & CInt(lialis).ToString()
+        Dim lialisPromo As String = ListinoPromo(lialis)
         Dim connStr As String = "DataSource=192.168.2.200;UserID=edpuser;Password=edpuser;DefaultCollection=inadati"
 
         Dim sqlCerca As String =
@@ -826,6 +831,12 @@ Public Class FrmEstrattore
                $"  Nuove:      {inserite}{vbCrLf}" &
                $"  Aggiornate: {aggiornate}{vbCrLf}" &
                $"  Già presenti: {invariate}"
+    End Function
+
+    ' Listino AS400 delle promo: P + numero del listino (01 -> P1...), PM per il listino ME (Inalca Sicilia).
+    Private Function ListinoPromo(lialis As String) As String
+        If lialis = "ME" Then Return "PM"
+        Return "P" & CInt(lialis).ToString()
     End Function
 
     Private Sub AggiungiChiavePromoAs400(cmd As iDB2Command, lialisPromo As String, liafor As String, p As PromoAia)
