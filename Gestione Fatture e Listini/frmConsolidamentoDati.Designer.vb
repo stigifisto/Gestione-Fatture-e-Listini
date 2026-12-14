@@ -36,6 +36,9 @@ Partial Class frmConsolidamentoDati
         Me.lblFattureDal = New System.Windows.Forms.Label()
         Me.dtpFattureAS400Dal = New System.Windows.Forms.DateTimePicker()
         Me.cmdImportaFattureAS400 = New System.Windows.Forms.Button()
+        Me.lblListinoMDAl = New System.Windows.Forms.Label()
+        Me.dtpListinoMDAl = New System.Windows.Forms.DateTimePicker()
+        Me.cmdCaricaListinoMD = New System.Windows.Forms.Button()
         Me.ProgressBar1 = New System.Windows.Forms.ProgressBar()
         Me.lblStatus = New System.Windows.Forms.Label()
         Me.cmsImportaListini.SuspendLayout()
@@ -117,29 +120,58 @@ Partial Class frmConsolidamentoDati
         Me.cmdImportaFattureAS400.Text = "IMPORTA FATTURE AS400"
         Me.cmdImportaFattureAS400.UseVisualStyleBackColor = True
         '
+        'lblListinoMDAl
+        '
+        Me.lblListinoMDAl.AutoSize = True
+        Me.lblListinoMDAl.Location = New System.Drawing.Point(12, 101)
+        Me.lblListinoMDAl.Name = "lblListinoMDAl"
+        Me.lblListinoMDAl.Size = New System.Drawing.Size(196, 13)
+        Me.lblListinoMDAl.TabIndex = 6
+        Me.lblListinoMDAl.Text = "Riscrivi listino MD su AS400 dal:"
+        '
+        'dtpListinoMDAl
+        '
+        Me.dtpListinoMDAl.Format = System.Windows.Forms.DateTimePickerFormat.Short
+        Me.dtpListinoMDAl.Location = New System.Drawing.Point(220, 97)
+        Me.dtpListinoMDAl.Name = "dtpListinoMDAl"
+        Me.dtpListinoMDAl.Size = New System.Drawing.Size(150, 20)
+        Me.dtpListinoMDAl.TabIndex = 7
+        '
+        'cmdCaricaListinoMD
+        '
+        Me.cmdCaricaListinoMD.Location = New System.Drawing.Point(380, 95)
+        Me.cmdCaricaListinoMD.Name = "cmdCaricaListinoMD"
+        Me.cmdCaricaListinoMD.Size = New System.Drawing.Size(150, 26)
+        Me.cmdCaricaListinoMD.TabIndex = 8
+        Me.cmdCaricaListinoMD.Text = "CARICA LISTINO MD"
+        Me.cmdCaricaListinoMD.UseVisualStyleBackColor = True
+        '
         'ProgressBar1
         '
-        Me.ProgressBar1.Location = New System.Drawing.Point(12, 111)
+        Me.ProgressBar1.Location = New System.Drawing.Point(12, 151)
         Me.ProgressBar1.Name = "ProgressBar1"
         Me.ProgressBar1.Size = New System.Drawing.Size(518, 20)
-        Me.ProgressBar1.TabIndex = 6
+        Me.ProgressBar1.TabIndex = 9
         Me.ProgressBar1.Visible = False
         '
         'lblStatus
         '
         Me.lblStatus.AutoSize = True
-        Me.lblStatus.Location = New System.Drawing.Point(12, 138)
+        Me.lblStatus.Location = New System.Drawing.Point(12, 178)
         Me.lblStatus.Name = "lblStatus"
         Me.lblStatus.Size = New System.Drawing.Size(0, 13)
-        Me.lblStatus.TabIndex = 7
+        Me.lblStatus.TabIndex = 10
         '
         'frmConsolidamentoDati
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(6.0!, 13.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(542, 166)
+        Me.ClientSize = New System.Drawing.Size(542, 206)
         Me.Controls.Add(Me.lblStatus)
         Me.Controls.Add(Me.ProgressBar1)
+        Me.Controls.Add(Me.cmdCaricaListinoMD)
+        Me.Controls.Add(Me.dtpListinoMDAl)
+        Me.Controls.Add(Me.lblListinoMDAl)
         Me.Controls.Add(Me.cmdImportaFattureAS400)
         Me.Controls.Add(Me.dtpFattureAS400Dal)
         Me.Controls.Add(Me.lblFattureDal)
@@ -166,6 +198,9 @@ Partial Class frmConsolidamentoDati
     Friend WithEvents lblFattureDal As Label
     Friend WithEvents dtpFattureAS400Dal As DateTimePicker
     Friend WithEvents cmdImportaFattureAS400 As Button
+    Friend WithEvents lblListinoMDAl As Label
+    Friend WithEvents dtpListinoMDAl As DateTimePicker
+    Friend WithEvents cmdCaricaListinoMD As Button
     Friend WithEvents ProgressBar1 As ProgressBar
     Friend WithEvents lblStatus As Label
 End Class

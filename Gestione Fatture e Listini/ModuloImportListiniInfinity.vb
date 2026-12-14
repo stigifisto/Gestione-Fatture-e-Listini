@@ -82,21 +82,6 @@ Module ModuloImportListiniInfinity
         "CodiceFornitore, ID_FiscaleIVA_Fornitore, CodiceArticolo, DescrizioneArticolo, " &
         "PrezzoLordo, Sconto1, Sconto2, Sconto3, Sconto4, DataInizioValidita, DataFineValidita, ValidoPer, DescrizioneListino) " &
         "VALUES (@codfor, @piva, @cdart, @desc, @prezzo, @s1, @s2, @s3, @s4, @inizio, @fine, @valper, @desclis)"
-        ' L'import legge da AS400 solo i prezzi da dataInizio in poi, quindi l'ultimo prezzo
-        ' già presente in tabella prima di quella data resterebbe aperto al 31/12/2099,
-        ' sovrapponendosi ai nuovi. Si ricalcola la data fine su tutta la tabella: ogni prezzo
-        ' termina il giorno prima del successivo (stesso fornitore, articolo e ValidoPer).
-        Dim sqlRicalcolaFine As String = "
-            ;WITH x AS (
-                SELECT DataFineValidita,
-                       ISNULL(DATEADD(DAY, -1, LEAD(DataInizioValidita) OVER (
-                           PARTITION BY CodiceFornitore, CodiceArticolo, ValidoPer
-                           ORDER BY DataInizioValidita)), '20991231') AS NuovaFine
-                FROM Listini_Acquisto_As400
-            )
-            UPDATE x SET DataFineValidita = NuovaFine
-            WHERE DataFineValidita IS NULL OR DataFineValidita <> NuovaFine"
-
         Using conn As New SqlConnection(connectionString)
             conn.Open()
             Using trans = conn.BeginTransaction()
@@ -129,10 +114,7 @@ Module ModuloImportListiniInfinity
                         If i Mod 100 = 99 Then progress?.Report(i + 1)
                     Next
 
-                    Using cmdFine As New SqlCommand(sqlRicalcolaFine, conn, trans)
-                        cmdFine.CommandTimeout = 300
-                        cmdFine.ExecuteNonQuery()
-                    End Using
+                    RicalcolaFineListiniAs400(conn, trans)
 
                     trans.Commit()
                     progress?.Report(dt.Rows.Count)
@@ -141,6 +123,29 @@ Module ModuloImportListiniInfinity
                     Throw
                 End Try
             End Using
+        End Using
+    End Sub
+
+    ''' <summary>
+    ''' Ricalcola la data fine su tutta Listini_Acquisto_As400: ogni prezzo termina il giorno prima
+    ''' del successivo (stesso fornitore, articolo e ValidoPer), l'ultimo resta aperto al 31/12/2099.
+    ''' Serve dopo l'import (che legge da AS400 solo i prezzi da una data in poi, lasciando aperto
+    ''' l'ultimo prezzo precedente) e dopo l'eliminazione di un'importazione.
+    ''' </summary>
+    Public Sub RicalcolaFineListiniAs400(conn As SqlConnection, trans As SqlTransaction)
+        Const sql As String = "
+            ;WITH x AS (
+                SELECT DataFineValidita,
+                       ISNULL(DATEADD(DAY, -1, LEAD(DataInizioValidita) OVER (
+                           PARTITION BY CodiceFornitore, CodiceArticolo, ValidoPer
+                           ORDER BY DataInizioValidita)), '20991231') AS NuovaFine
+                FROM Listini_Acquisto_As400
+            )
+            UPDATE x SET DataFineValidita = NuovaFine
+            WHERE DataFineValidita IS NULL OR DataFineValidita <> NuovaFine"
+        Using cmd As New SqlCommand(sql, conn, trans)
+            cmd.CommandTimeout = 300
+            cmd.ExecuteNonQuery()
         End Using
     End Sub
 

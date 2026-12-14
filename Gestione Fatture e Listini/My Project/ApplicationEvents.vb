@@ -2,7 +2,8 @@ Imports System.IO
 
 ''' <summary>
 ''' Avvio pianificato (es. da Utilità di pianificazione di Windows) tramite l'argomento a riga
-''' di comando "/listini": importa i listini AS400 e Infinity (da My.Settings.GiorniImportazioneListini
+''' di comando "/listini": riscrive su AS400 il listino MD preso da Infinity (prezzi con inizio validità
+''' negli ultimi 90 giorni), poi importa i listini AS400 e Infinity (da My.Settings.GiorniImportazioneListini
 ''' giorni prima di oggi) e le fatture AS400 (da My.Settings.GiorniImportazioneFattureAS400 giorni
 ''' prima, parametro indipendente) senza aprire l'interfaccia, registrando l'esito in un file di
 ''' log accanto all'eseguibile. Portato dal progetto originale "Importazione Fatture Elettroniche"
@@ -27,6 +28,22 @@ Namespace My
             Dim dataInizio As Date = Date.Today.AddDays(-giorniListini)
 
             ScriviLog(logPath, $"=== Avvio importazione notturna listini — data di partenza: {dataInizio:dd/MM/yyyy} ({giorniListini} giorni) ===")
+
+            ' Prima riscrive su AS400 il listino MD preso da Infinity, così le righe nuove
+            ' entrano già nell'importazione AS400 -> SQL Server che segue.
+            Try
+                Dim dalMD As Date = Date.Today.AddDays(-ModuloListinoInfinityVersoAS400.GiorniNotturno)
+                ScriviLog(logPath, $"Listino MD Infinity -> AS400 in corso (riscrittura dal {dalMD:dd/MM/yyyy})...")
+                Dim esitoMD = ModuloListinoInfinityVersoAS400.PreparaListinoMD(dalMD, Date.Today)
+                If esitoMD.DaInserire.Count > 0 Then
+                    ModuloListinoInfinityVersoAS400.CaricaListinoMDSuAS400(esitoMD)
+                    ScriviLog(logPath, "Listino MD completato:" & vbCrLf & esitoMD.Riepilogo())
+                Else
+                    ScriviLog(logPath, "ATTENZIONE listino MD: nessuna riga da Infinity, listino AS400 non modificato." & vbCrLf & esitoMD.Riepilogo())
+                End If
+            Catch ex As Exception
+                ScriviLog(logPath, $"ERRORE listino MD -> AS400: {ex.Message}")
+            End Try
 
             Try
                 ScriviLog(logPath, "Importazione AS400 in corso...")

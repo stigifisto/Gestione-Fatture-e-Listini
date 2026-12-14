@@ -28,6 +28,7 @@ Partial Class frmVisualizzaFatturaElettronica
     Private Sub InitializeComponent()
         Me.Panel1 = New System.Windows.Forms.Panel()
         Me.btnVisualizza = New System.Windows.Forms.Button()
+        Me.btnListaDdt = New System.Windows.Forms.Button()
         Me.dtpAl = New System.Windows.Forms.DateTimePicker()
         Me.lblAl = New System.Windows.Forms.Label()
         Me.dtpDal = New System.Windows.Forms.DateTimePicker()
@@ -35,6 +36,9 @@ Partial Class frmVisualizzaFatturaElettronica
         Me.cmbFornitori = New System.Windows.Forms.ComboBox()
         Me.lblFornitore = New System.Windows.Forms.Label()
         Me.dgvFatture = New System.Windows.Forms.DataGridView()
+        Me.lblNumeroFattura = New System.Windows.Forms.Label()
+        Me.txtNumeroFattura = New System.Windows.Forms.TextBox()
+        Me.lblNumeroAiuto = New System.Windows.Forms.Label()
         Me.Panel1.SuspendLayout()
         CType(Me.dgvFatture, System.ComponentModel.ISupportInitialize).BeginInit()
         Me.SuspendLayout()
@@ -42,26 +46,65 @@ Partial Class frmVisualizzaFatturaElettronica
         'Panel1
         '
         Me.Panel1.Controls.Add(Me.btnVisualizza)
+        Me.Panel1.Controls.Add(Me.btnListaDdt)
         Me.Panel1.Controls.Add(Me.dtpAl)
         Me.Panel1.Controls.Add(Me.lblAl)
         Me.Panel1.Controls.Add(Me.dtpDal)
         Me.Panel1.Controls.Add(Me.lblDal)
         Me.Panel1.Controls.Add(Me.cmbFornitori)
         Me.Panel1.Controls.Add(Me.lblFornitore)
+        Me.Panel1.Controls.Add(Me.lblNumeroFattura)
+        Me.Panel1.Controls.Add(Me.txtNumeroFattura)
+        Me.Panel1.Controls.Add(Me.lblNumeroAiuto)
         Me.Panel1.Dock = System.Windows.Forms.DockStyle.Top
         Me.Panel1.Location = New System.Drawing.Point(0, 0)
         Me.Panel1.Name = "Panel1"
-        Me.Panel1.Size = New System.Drawing.Size(900, 60)
+        Me.Panel1.Size = New System.Drawing.Size(900, 90)
         Me.Panel1.TabIndex = 0
+        '
+        'lblNumeroFattura
+        '
+        Me.lblNumeroFattura.AutoSize = True
+        Me.lblNumeroFattura.Location = New System.Drawing.Point(15, 62)
+        Me.lblNumeroFattura.Name = "lblNumeroFattura"
+        Me.lblNumeroFattura.Size = New System.Drawing.Size(100, 13)
+        Me.lblNumeroFattura.TabIndex = 8
+        Me.lblNumeroFattura.Text = "NUMERO FATTURA"
+        '
+        'txtNumeroFattura
+        '
+        Me.txtNumeroFattura.Location = New System.Drawing.Point(125, 59)
+        Me.txtNumeroFattura.Name = "txtNumeroFattura"
+        Me.txtNumeroFattura.Size = New System.Drawing.Size(170, 20)
+        Me.txtNumeroFattura.TabIndex = 9
+        '
+        'lblNumeroAiuto
+        '
+        Me.lblNumeroAiuto.AutoSize = True
+        Me.lblNumeroAiuto.ForeColor = System.Drawing.SystemColors.GrayText
+        Me.lblNumeroAiuto.Location = New System.Drawing.Point(310, 62)
+        Me.lblNumeroAiuto.Name = "lblNumeroAiuto"
+        Me.lblNumeroAiuto.Size = New System.Drawing.Size(380, 13)
+        Me.lblNumeroAiuto.TabIndex = 10
+        Me.lblNumeroAiuto.Text = "anche parziale: cerca senza limiti di data, in tutti i fornitori se non ne scegli uno"
         '
         'btnVisualizza
         '
         Me.btnVisualizza.Location = New System.Drawing.Point(575, 18)
         Me.btnVisualizza.Name = "btnVisualizza"
-        Me.btnVisualizza.Size = New System.Drawing.Size(200, 30)
+        Me.btnVisualizza.Size = New System.Drawing.Size(150, 30)
         Me.btnVisualizza.TabIndex = 6
         Me.btnVisualizza.Text = "VISUALIZZA FATTURA"
         Me.btnVisualizza.UseVisualStyleBackColor = True
+        '
+        'btnListaDdt
+        '
+        Me.btnListaDdt.Location = New System.Drawing.Point(735, 18)
+        Me.btnListaDdt.Name = "btnListaDdt"
+        Me.btnListaDdt.Size = New System.Drawing.Size(150, 30)
+        Me.btnListaDdt.TabIndex = 7
+        Me.btnListaDdt.Text = "LISTA DDT / CONFRONTO"
+        Me.btnListaDdt.UseVisualStyleBackColor = True
         '
         'dtpAl
         '
@@ -121,7 +164,7 @@ Partial Class frmVisualizzaFatturaElettronica
         Me.dgvFatture.AllowUserToAddRows = False
         Me.dgvFatture.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize
         Me.dgvFatture.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.dgvFatture.Location = New System.Drawing.Point(0, 60)
+        Me.dgvFatture.Location = New System.Drawing.Point(0, 90)
         Me.dgvFatture.MultiSelect = False
         Me.dgvFatture.Name = "dgvFatture"
         Me.dgvFatture.ReadOnly = True
@@ -133,7 +176,7 @@ Partial Class frmVisualizzaFatturaElettronica
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(6.0!, 13.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(900, 500)
+        Me.ClientSize = New System.Drawing.Size(900, 530)
         Me.Controls.Add(Me.dgvFatture)
         Me.Controls.Add(Me.Panel1)
         Me.Name = "frmVisualizzaFatturaElettronica"
@@ -154,5 +197,9 @@ Partial Class frmVisualizzaFatturaElettronica
     Friend WithEvents lblAl As Label
     Friend WithEvents dtpAl As DateTimePicker
     Friend WithEvents btnVisualizza As Button
+    Friend WithEvents btnListaDdt As Button
     Friend WithEvents dgvFatture As DataGridView
+    Friend WithEvents lblNumeroFattura As Label
+    Friend WithEvents txtNumeroFattura As TextBox
+    Friend WithEvents lblNumeroAiuto As Label
 End Class

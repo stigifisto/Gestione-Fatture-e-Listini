@@ -39,34 +39,73 @@ Public Class frmVisualizzaFatturaElettronica
         End Using
     End Sub
 
+    ' La ricerca per numero parte poco dopo l'ultimo tasto premuto, non a ogni carattere
+    Private WithEvents timerNumero As New Timer With {.Interval = 400}
+
+    Private Sub txtNumeroFattura_TextChanged(sender As Object, e As EventArgs) Handles txtNumeroFattura.TextChanged
+        timerNumero.Stop()
+        timerNumero.Start()
+    End Sub
+
+    Private Sub timerNumero_Tick(sender As Object, e As EventArgs) Handles timerNumero.Tick
+        timerNumero.Stop()
+        AggiornaElenco(Nothing, EventArgs.Empty)
+    End Sub
+
+    Private Sub txtNumeroFattura_KeyDown(sender As Object, e As KeyEventArgs) Handles txtNumeroFattura.KeyDown
+        If e.KeyCode = Keys.Enter Then
+            e.SuppressKeyPress = True
+            timerNumero.Stop()
+            AggiornaElenco(Nothing, EventArgs.Empty)
+        End If
+    End Sub
+
     ''' <summary>
     ''' Aggiorna l'elenco delle fatture disponibili non appena viene impostato un fornitore
-    ''' e/o cambia l'intervallo di data fattura.
+    ''' e/o cambia l'intervallo di data fattura. Se è indicato un numero fattura (anche parziale)
+    ''' la ricerca è per numero, senza limiti di data e, se non è scelto un fornitore, in tutti i
+    ''' fornitori.
     ''' </summary>
     Private Sub AggiornaElenco(sender As Object, e As EventArgs) Handles cmbFornitori.SelectedIndexChanged, dtpDal.ValueChanged, dtpAl.ValueChanged
-        If cmbFornitori.SelectedValue Is Nothing OrElse IsDBNull(cmbFornitori.SelectedValue) Then
+        Dim numero As String = txtNumeroFattura.Text.Trim()
+        Dim fornitoreScelto As Boolean = cmbFornitori.SelectedValue IsNot Nothing AndAlso Not IsDBNull(cmbFornitori.SelectedValue) AndAlso
+                                         cmbFornitori.Text.Trim() <> ""
+
+        If Not fornitoreScelto AndAlso numero = "" Then
             bindingFatture.DataSource = Nothing
             dgvFatture.DataSource = Nothing
             Return
         End If
 
-        Dim cedenteIdCodice As String = cmbFornitori.SelectedValue.ToString()
-        Dim dal As Date = dtpDal.Value.Date
-        Dim al As Date = dtpAl.Value.Date
+        Dim condizioni As New List(Of String)()
+        If fornitoreScelto Then condizioni.Add("CedenteIdCodice = @fornitore")
+        If numero <> "" Then
+            condizioni.Add("NumeroFattura LIKE @numero")
+        Else
+            condizioni.Add("DataFattura BETWEEN @dal AND @al")
+        End If
 
-        Dim sql As String = "SELECT NomeFile, NumeroFattura, DataFattura " &
+        ' Senza fornitore la ricerca è su tutto l'archivio: si limitano i risultati
+        Dim sql As String = "SELECT " & If(fornitoreScelto, "", "TOP 500 ") & "ID_Fattura, " &
+                             If(fornitoreScelto, "", "CedenteDenominazione AS Fornitore, ") &
+                             "NomeFile, NumeroFattura, DataFattura, ImportoTotaleDocumento " &
                              "FROM Fatture_Testate " &
-                             "WHERE CedenteIdCodice = @fornitore AND DataFattura BETWEEN @dal AND @al " &
-                             "ORDER BY DataFattura, NumeroFattura"
+                             "WHERE " & String.Join(" AND ", condizioni) & " " &
+                             If(numero <> "", "ORDER BY DataFattura DESC, NumeroFattura", "ORDER BY DataFattura, NumeroFattura")
 
         Dim dt As New DataTable()
 
         Try
             Using conn As New SqlConnection(ModuloImportFattureXml.connectionString)
                 Dim cmd As New SqlCommand(sql, conn)
-                cmd.Parameters.AddWithValue("@fornitore", cedenteIdCodice)
-                cmd.Parameters.AddWithValue("@dal", dal)
-                cmd.Parameters.AddWithValue("@al", al)
+                If fornitoreScelto Then cmd.Parameters.AddWithValue("@fornitore", cmbFornitori.SelectedValue.ToString())
+                If numero <> "" Then
+                    ' I caratteri speciali di LIKE vengono cercati letteralmente
+                    cmd.Parameters.AddWithValue("@numero", "%" & numero.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") & "%")
+                Else
+                    cmd.Parameters.AddWithValue("@dal", dtpDal.Value.Date)
+                    cmd.Parameters.AddWithValue("@al", dtpAl.Value.Date)
+                End If
 
                 Dim da As New SqlDataAdapter(cmd)
                 da.Fill(dt)
@@ -78,10 +117,26 @@ Public Class frmVisualizzaFatturaElettronica
 
         bindingFatture.DataSource = dt
         dgvFatture.DataSource = bindingFatture
+        If dt.Rows.Count = 1 Then dgvFatture.Rows(0).Selected = True
 
         If dgvFatture.Columns.Contains("DataFattura") Then
             dgvFatture.Columns("DataFattura").DefaultCellStyle.Format = "dd/MM/yyyy"
         End If
+        If dgvFatture.Columns.Contains("ID_Fattura") Then dgvFatture.Columns("ID_Fattura").Visible = False
+        If dgvFatture.Columns.Contains("ImportoTotaleDocumento") Then
+            dgvFatture.Columns("ImportoTotaleDocumento").HeaderText = "Totale documento"
+            dgvFatture.Columns("ImportoTotaleDocumento").DefaultCellStyle.Format = "N2"
+        End If
+    End Sub
+
+    Private Sub btnListaDdt_Click(sender As Object, e As EventArgs) Handles btnListaDdt.Click
+        If dgvFatture.CurrentRow Is Nothing Then
+            MsgBox("Seleziona una fattura dalla griglia.")
+            Return
+        End If
+        Using frm As New frmConfrontoDdtFattura(CInt(dgvFatture.CurrentRow.Cells("ID_Fattura").Value))
+            frm.ShowDialog(Me)
+        End Using
     End Sub
 
     Private Sub btnVisualizza_Click(sender As Object, e As EventArgs) Handles btnVisualizza.Click

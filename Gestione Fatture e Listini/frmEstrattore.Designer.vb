@@ -41,6 +41,7 @@ Partial Class FrmEstrattore
         Me.Label1 = New System.Windows.Forms.Label()
         Me.Panel2 = New System.Windows.Forms.Panel()
         Me.CmdPromoMan = New System.Windows.Forms.Button()
+        Me.cmdEliminaImportazione = New System.Windows.Forms.Button()
         Me.Label5 = New System.Windows.Forms.Label()
         Me.dtpIni = New System.Windows.Forms.DateTimePicker()
         Me.cmdAs400 = New System.Windows.Forms.Button()
@@ -151,6 +152,7 @@ Partial Class FrmEstrattore
         '
         Me.Panel2.Anchor = CType((System.Windows.Forms.AnchorStyles.Top Or System.Windows.Forms.AnchorStyles.Right), System.Windows.Forms.AnchorStyles)
         Me.Panel2.Controls.Add(Me.CmdPromoMan)
+        Me.Panel2.Controls.Add(Me.cmdEliminaImportazione)
         Me.Panel2.Controls.Add(Me.Label5)
         Me.Panel2.Controls.Add(Me.dtpIni)
         Me.Panel2.Controls.Add(Me.cmdAs400)
@@ -166,12 +168,21 @@ Partial Class FrmEstrattore
         '
         'CmdPromoMan
         '
-        Me.CmdPromoMan.Location = New System.Drawing.Point(115, 349)
+        Me.CmdPromoMan.Location = New System.Drawing.Point(14, 349)
         Me.CmdPromoMan.Name = "CmdPromoMan"
-        Me.CmdPromoMan.Size = New System.Drawing.Size(274, 23)
+        Me.CmdPromoMan.Size = New System.Drawing.Size(240, 23)
         Me.CmdPromoMan.TabIndex = 12
         Me.CmdPromoMan.Text = "CARICAMENTO MANUALE PROMOZIONI"
         Me.CmdPromoMan.UseVisualStyleBackColor = True
+        '
+        'cmdEliminaImportazione
+        '
+        Me.cmdEliminaImportazione.Location = New System.Drawing.Point(261, 349)
+        Me.cmdEliminaImportazione.Name = "cmdEliminaImportazione"
+        Me.cmdEliminaImportazione.Size = New System.Drawing.Size(240, 23)
+        Me.cmdEliminaImportazione.TabIndex = 13
+        Me.cmdEliminaImportazione.Text = "ELIMINA IMPORTAZIONE LISTINO..."
+        Me.cmdEliminaImportazione.UseVisualStyleBackColor = True
         '
         'Label5
         '
@@ -322,6 +333,7 @@ Partial Class FrmEstrattore
     Friend WithEvents txtCarica As TextBox
     Friend WithEvents txtSalva As TextBox
     Friend WithEvents cmdAs400 As Button
+    Friend WithEvents cmdEliminaImportazione As Button
     Friend WithEvents txtExcel As TextBox
     Friend WithEvents cmdXls As Button
     Friend WithEvents Label4 As Label

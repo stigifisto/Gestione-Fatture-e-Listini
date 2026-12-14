@@ -3,6 +3,58 @@ Public Class frmConsolidamentoDati
     Private Sub frmConsolidamentoDati_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         dtpListiniDal.Value = Date.Today
         dtpFattureAS400Dal.Value = Date.Today
+        dtpListinoMDAl.Value = Date.Today.AddDays(-GiorniNotturno)
+    End Sub
+
+    ' Listino MD da Infinity verso AS400: prima confronta e mostra il riepilogo, poi dopo
+    ' conferma cancella su AS400 i prezzi del fornitore dalla data scelta e li riscrive da Infinity.
+    Private Async Sub cmdCaricaListinoMD_Click(sender As Object, e As EventArgs) Handles cmdCaricaListinoMD.Click
+        Dim dataDal As Date = dtpListinoMDAl.Value.Date
+        Const titolo As String = "Listino MD → AS400"
+
+        cmdCaricaListinoMD.Enabled = False
+        ProgressBar1.Style = ProgressBarStyle.Marquee
+        ProgressBar1.Visible = True
+        lblStatus.Text = "Lettura listino MD da Infinity e confronto con AS400..."
+
+        Try
+            Dim esito As EsitoListinoMD = Await Task.Run(Function() PreparaListinoMD(dataDal, Date.Today))
+
+            If esito.DaInserire.Count = 0 Then
+                MessageBox.Show("Infinity non ha restituito prezzi da caricare: il listino AS400 non viene modificato." & vbCrLf & vbCrLf &
+                                esito.Riepilogo(15), titolo, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            If MessageBox.Show($"Listino {ListinoAS400} del fornitore {FornitoreAS400}: i prezzi AS400 con inizio validità " &
+                               $"dal {dataDal:dd/MM/yyyy} in poi verranno CANCELLATI e riscritti da Infinity." & vbCrLf & vbCrLf &
+                               esito.Riepilogo(15) & vbCrLf & vbCrLf &
+                               $"Confermi la cancellazione di {esito.RigheAS400DaCancellare} righe e l'inserimento di {esito.DaInserire.Count}?",
+                               titolo, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) = DialogResult.No Then
+                Return
+            End If
+
+            ProgressBar1.Style = ProgressBarStyle.Blocks
+            ProgressBar1.Maximum = esito.DaInserire.Count
+            ProgressBar1.Value = 0
+            Dim progress As New Progress(Of Integer)(Sub(righe)
+                                                         lblStatus.Text = $"Listino MD – riga {righe} di {esito.DaInserire.Count}..."
+                                                         ProgressBar1.Value = Math.Min(righe, ProgressBar1.Maximum)
+                                                     End Sub)
+
+            Await Task.Run(Sub() CaricaListinoMDSuAS400(esito, progress))
+
+            MessageBox.Show("Listino riscritto su AS400." & vbCrLf & vbCrLf & esito.Riepilogo(15), titolo,
+                            MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            MessageBox.Show("Errore durante il caricamento del listino MD su AS400:" & vbCrLf & ex.Message,
+                            titolo, MessageBoxButtons.OK, MessageBoxIcon.Error)
+        Finally
+            ProgressBar1.Visible = False
+            ProgressBar1.Value = 0
+            lblStatus.Text = ""
+            cmdCaricaListinoMD.Enabled = True
+        End Try
     End Sub
 
     Private Sub cmdImportaListini_Click(sender As Object, e As EventArgs) Handles cmdImportaListini.Click

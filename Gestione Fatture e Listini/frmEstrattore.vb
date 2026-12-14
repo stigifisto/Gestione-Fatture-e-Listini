@@ -423,6 +423,12 @@ Public Class FrmEstrattore
         Return dtRisultato
     End Function
 
+    Private Sub cmdEliminaImportazione_Click(sender As Object, e As EventArgs) Handles cmdEliminaImportazione.Click
+        Using frm As New frmEliminaImportazioneListino()
+            frm.ShowDialog(Me)
+        End Using
+    End Sub
+
     Private Sub CmdAs400_Click(sender As Object, e As EventArgs) Handles cmdAs400.Click
         If cmbLiafor.SelectedItem Is Nothing Then
             MessageBox.Show("Seleziona prima il fornitore.")
@@ -831,12 +837,6 @@ Public Class FrmEstrattore
                $"  Nuove:      {inserite}{vbCrLf}" &
                $"  Aggiornate: {aggiornate}{vbCrLf}" &
                $"  Già presenti: {invariate}"
-    End Function
-
-    ' Listino AS400 delle promo: P + numero del listino (01 -> P1...), PM per il listino ME (Inalca Sicilia).
-    Private Function ListinoPromo(lialis As String) As String
-        If lialis = "ME" Then Return "PM"
-        Return "P" & CInt(lialis).ToString()
     End Function
 
     Private Sub AggiungiChiavePromoAs400(cmd As iDB2Command, lialisPromo As String, liafor As String, p As PromoAia)
