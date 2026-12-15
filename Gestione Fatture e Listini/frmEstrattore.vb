@@ -23,29 +23,12 @@ Public Class FrmEstrattore
             Exit Sub
         End If
 
-        Dim argPagine As String = ""
-        If fornitore.ToUpper().Contains("AVIMECC") Then
-            Dim inputDa As String = InputBox("Inserisci la pagina INIZIALE del listino nel PDF:", "Intervallo pagine - " & fornitore, "1")
-            If String.IsNullOrWhiteSpace(inputDa) Then Exit Sub
-            Dim inputA As String = InputBox("Inserisci la pagina FINALE del listino nel PDF:", "Intervallo pagine - " & fornitore, "")
-            If String.IsNullOrWhiteSpace(inputA) Then Exit Sub
-
-            Dim numDa As Integer, numA As Integer
-            If Not Integer.TryParse(inputDa.Trim(), numDa) OrElse numDa < 1 Then
-                MessageBox.Show("Pagina iniziale non valida.")
-                Exit Sub
-            End If
-            If Not Integer.TryParse(inputA.Trim(), numA) OrElse numA < numDa Then
-                MessageBox.Show("Pagina finale non valida o inferiore alla pagina iniziale.")
-                Exit Sub
-            End If
-            argPagine = String.Format(" ""{0}"" ""{1}""", numDa, numA)
-        End If
-
         ' IDE0017: object initializer
+        ' Avimecc: i listini contenuti nel PDF (MD Sicilia, Coop Sicilia, Coop Calabria) vengono
+        ' riconosciuti dall'estrattore dall'intestazione di ogni pagina.
         Dim psi As New ProcessStartInfo() With {
             .FileName = estrattoreExe,
-            .Arguments = String.Format("""{0}"" ""{1}"" ""{2}""", fornitore, pdfInput, excelOutput) & argPagine,
+            .Arguments = String.Format("""{0}"" ""{1}"" ""{2}""", fornitore, pdfInput, excelOutput),
             .UseShellExecute = False,
             .CreateNoWindow = True,
             .RedirectStandardOutput = True,
@@ -127,8 +110,6 @@ Public Class FrmEstrattore
             New Fornitore("Aia Coop Sicilia", "00000004"),
             New Fornitore("Amadori", "00006572"),
             New Fornitore("Avimecc", "00001632"),
-            New Fornitore("Avimecc Coop Calabria", "00001632"),
-            New Fornitore("Avimecc Coop Sicilia", "00001632"),
             New Fornitore("Cinque Stelle", "00000447"),
             New Fornitore("Inalca Sicilia", "00007003")
         }
@@ -148,6 +129,7 @@ Public Class FrmEstrattore
             New Fornitore("Aia Coop Sicilia", "00000004"),
             New Fornitore("Amadori", "00006572"),
             New Fornitore("Avimecc", "00001632"),
+            New Fornitore("Avimecc MD Sicilia", "00001632"),
             New Fornitore("Avimecc Coop Calabria", "00001632"),
             New Fornitore("Avimecc Coop Sicilia", "00001632"),
             New Fornitore("Cinque Stelle", "00000447"),
@@ -435,12 +417,6 @@ Public Class FrmEstrattore
             Exit Sub
         End If
 
-        Dim elabora As DialogResult = MessageBox.Show("VERRA' CARICATO IL FILE " & txtExcel.Text & " DEL FORNITORE " & cmbLiafor.Text &
-                           " SU AS400 CON DATA " & dtpIni.Value.ToShortDateString & "!!! PROCEDERE???", "ATTENZIONE!!!", MessageBoxButtons.YesNo,
-                                                    MessageBoxIcon.Question)
-        If elabora = DialogResult.No Then Exit Sub
-
-
         Dim dtRisultato As DataTable = TryCast(dgvRisultati.DataSource, DataTable)
         If dtRisultato Is Nothing OrElse dtRisultato.Rows.Count = 0 Then
             MessageBox.Show("Nessun dato da importare. Carica prima il file Excel.")
@@ -453,75 +429,122 @@ Public Class FrmEstrattore
             Exit Sub
         End If
 
-        Dim connStr As String = "DataSource=192.168.2.200;UserID=edpuser;Password=edpuser;DefaultCollection=inadati"
         Dim liafor As String = cmbLiafor.SelectedValue.ToString()
         Dim liadai As Date = dtpIni.Value.Date
+        Dim gruppi = DividiPerListino(dtRisultato)
 
-        Dim lialis As String
-        Select Case cmbLiafor.Text
-            Case "Aia MD Nord"
-                lialis = "02"
-            Case "Aia MD Sud"
-                lialis = "03"
-            Case "Aia Coop Sicilia"
-                lialis = "04"
-            Case "Avimecc Coop Calabria"
-                lialis = "05"
-            Case "Avimecc Coop Sicilia"
-                lialis = "04"
-            Case "Inalca Sicilia"
-                lialis = "ME"
-            Case Else
-                lialis = "01"
-        End Select
+        Dim elenco As String = String.Join(vbCrLf, gruppi.Select(Function(g) $"  - {g.Tipo} (listino {g.Lialis}): {g.Righe.Rows.Count} righe"))
+        Dim elabora As DialogResult = MessageBox.Show("VERRA' CARICATO IL FILE " & txtExcel.Text & " DEL FORNITORE " & cmbLiafor.Text &
+                           " SU AS400 CON DATA " & liadai.ToShortDateString & ":" & vbCrLf & elenco & vbCrLf & vbCrLf & "PROCEDERE???",
+                           "ATTENZIONE!!!", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+        If elabora = DialogResult.No Then Exit Sub
 
         Me.Cursor = Cursors.WaitCursor
         cmdAs400.Enabled = False
-
-        ' Verifica che il listino non sia già stato importato
-        ImpostaStato("Verifica duplicati in corso...")
         Try
-            Using connChk As New iDB2Connection(connStr)
-                connChk.Open()
-                Dim sqlChk As String =
-                    "SELECT COUNT(*) FROM GEST_GUA.LISDATINI " &
-                    "WHERE LIASOC='GRD' AND LIALIS=@LIALIS AND LIAVAL=@LIAVAL AND LIAFOR=@LIAFOR AND LIADAI=@LIADAI AND LIATIP=@LIATIP"
-                Using cmdChk As New iDB2Command(sqlChk, connChk)
-                    cmdChk.Parameters.AddWithValue("@LIALIS", lialis)
-                    cmdChk.Parameters.AddWithValue("@LIAVAL", "EUR ")
-                    cmdChk.Parameters.AddWithValue("@LIAFOR", liafor)
-                    cmdChk.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
-                    cmdChk.Parameters.AddWithValue("@LIATIP", cmbLiafor.Text)
-                    Dim contEsistenti As Integer = Convert.ToInt32(cmdChk.ExecuteScalar())
-                    If contEsistenti > 0 Then
-                        If HaPromozioniAia(dtRisultato) Then
-                            ' Il listino è già su AS400, ma le promo (salvate a parte) si possono
-                            ' ancora caricare: l'operazione non crea duplicati.
-                            If MessageBox.Show(
-                                $"Il listino {cmbLiafor.Text} con data {liadai.ToShortDateString()} risulta già importato su AS400." & vbCrLf & vbCrLf &
-                                "Vuoi caricare solo le promozioni presenti nel listino?",
-                                "Listino già presente", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
-                                MessageBox.Show(SalvaPromozioniAia(dtRisultato, liafor, lialis, liadai))
-                            End If
-                        Else
-                            MessageBox.Show(
-                                $"Il listino {cmbLiafor.Text} con data {liadai.ToShortDateString()} risulta già importato. Operazione annullata.",
-                                "Listino già presente", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                        End If
-                        Me.Cursor = Cursors.Default
-                        cmdAs400.Enabled = True
-                        ImpostaStato("Pronto.")
-                        Exit Sub
-                    End If
-                End Using
-            End Using
-        Catch exChk As Exception
-            MessageBox.Show("Errore verifica duplicato: " & exChk.Message)
+            Dim messaggi As New List(Of String)()
+            Dim caricato As Boolean = False
+            For Each g In gruppi
+                Dim esito = CaricaListinoSuAs400(g.Righe, liafor, g.Lialis, g.Tipo, liadai)
+                messaggi.Add(esito.Messaggio)
+                If esito.Inserite > 0 Then caricato = True
+            Next
+            MessageBox.Show(String.Join(vbCrLf & vbCrLf & New String("-"c, 40) & vbCrLf & vbCrLf, messaggi))
+
+            If caricato Then
+                cmbLiafor.SelectedIndex = -1
+                txtExcel.Text = String.Empty
+                dtpIni.Value = Date.Today
+            End If
+        Catch ex As Exception
+            MessageBox.Show("Errore di connessione AS400: " & ex.Message)
+        Finally
             Me.Cursor = Cursors.Default
             cmdAs400.Enabled = True
             ImpostaStato("Pronto.")
-            Exit Sub
         End Try
+    End Sub
+
+    ' Codice listino AS400 (LIALIS) del tipo di listino scelto
+    Private Function LialisDaTipo(tipo As String) As String
+        Select Case tipo
+            Case "Aia MD Nord" : Return "02"
+            Case "Aia MD Sud" : Return "03"
+            Case "Aia Coop Sicilia" : Return "04"
+            Case "Avimecc MD Sicilia" : Return "03"
+            Case "Avimecc Coop Sicilia" : Return "04"
+            Case "Avimecc Coop Calabria" : Return "05"
+            Case "Inalca Sicilia" : Return "ME"
+            Case Else : Return "01"
+        End Select
+    End Function
+
+    ' Nome del tipo di listino (registrato in LISDATINI) per un listino letto dal file Excel
+    Private Function TipoDaLialis(fornitore As String, lialis As String) As String
+        If fornitore.StartsWith("Avimecc", StringComparison.OrdinalIgnoreCase) Then
+            Select Case lialis
+                Case "03" : Return "Avimecc MD Sicilia"
+                Case "04" : Return "Avimecc Coop Sicilia"
+                Case "05" : Return "Avimecc Coop Calabria"
+                Case Else : Return "Avimecc"
+            End Select
+        End If
+        Return fornitore
+    End Function
+
+    ' Il PDF Avimecc contiene più listini: l'estrattore indica il listino di ogni riga nella colonna
+    ' "Listino" e ogni listino viene caricato e registrato a parte. Senza la colonna c'è un solo
+    ' listino, quello del fornitore scelto.
+    Private Function DividiPerListino(dt As DataTable) As List(Of (Lialis As String, Tipo As String, Righe As DataTable))
+        Dim gruppi As New List(Of (Lialis As String, Tipo As String, Righe As DataTable))()
+        If Not dt.Columns.Contains("Listino") Then
+            gruppi.Add((LialisDaTipo(cmbLiafor.Text), cmbLiafor.Text, dt))
+            Return gruppi
+        End If
+
+        Dim fornitoreBase As String = cmbLiafor.Text
+        For Each gruppo In dt.AsEnumerable().GroupBy(Function(r) If(r("Listino") Is DBNull.Value, "", r("Listino").ToString().Trim().PadLeft(2, "0"c)))
+            If gruppo.Key = "" OrElse gruppo.Key = "00" Then Continue For
+            Dim righe As DataTable = dt.Clone()
+            For Each r In gruppo
+                righe.ImportRow(r)
+            Next
+            gruppi.Add((gruppo.Key, TipoDaLialis(fornitoreBase, gruppo.Key), righe))
+        Next
+        Return gruppi.OrderBy(Function(g) g.Lialis).ToList()
+    End Function
+
+    ' Carica su AS400 un listino (OALIA£2L), le sue promozioni e la registrazione in LISDATINI.
+    ' Se il listino con quella data risulta già importato non lo ricarica, ma propone di caricare
+    ' solo le promozioni (operazione che non crea duplicati).
+    Private Function CaricaListinoSuAs400(dt As DataTable, liafor As String, lialis As String, tipo As String, liadai As Date) As (Messaggio As String, Inserite As Integer)
+        Dim connStr As String = "DataSource=192.168.2.200;UserID=edpuser;Password=edpuser;DefaultCollection=inadati"
+        Dim titolo As String = $"{tipo} (listino {lialis})"
+
+        ImpostaStato($"{titolo}: verifica duplicati in corso...")
+        Using connChk As New iDB2Connection(connStr)
+            connChk.Open()
+            Dim sqlChk As String =
+                "SELECT COUNT(*) FROM GEST_GUA.LISDATINI " &
+                "WHERE LIASOC='GRD' AND LIALIS=@LIALIS AND LIAVAL=@LIAVAL AND LIAFOR=@LIAFOR AND LIADAI=@LIADAI AND LIATIP=@LIATIP"
+            Using cmdChk As New iDB2Command(sqlChk, connChk)
+                cmdChk.Parameters.AddWithValue("@LIALIS", lialis)
+                cmdChk.Parameters.AddWithValue("@LIAVAL", "EUR ")
+                cmdChk.Parameters.AddWithValue("@LIAFOR", liafor)
+                cmdChk.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
+                cmdChk.Parameters.AddWithValue("@LIATIP", tipo)
+                If Convert.ToInt32(cmdChk.ExecuteScalar()) > 0 Then
+                    If HaPromozioni(dt, tipo) AndAlso MessageBox.Show(
+                            $"Il listino {titolo} con data {liadai.ToShortDateString()} risulta già importato su AS400." & vbCrLf & vbCrLf &
+                            "Vuoi caricare solo le promozioni presenti nel listino?",
+                            "Listino già presente", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
+                        Return ($"{titolo}: listino già importato, caricate solo le promozioni." & vbCrLf & vbCrLf &
+                                SalvaPromozioniAia(dt, liafor, lialis, liadai, tipo), 0)
+                    End If
+                    Return ($"{titolo}: listino con data {liadai.ToShortDateString()} già importato, non ricaricato.", 0)
+                End If
+            End Using
+        End Using
 
         Dim sql As String =
             "INSERT INTO PJVARGRD.OALIA£2L " &
@@ -534,115 +557,103 @@ Public Class FrmEstrattore
         Dim contSkip As Integer = 0
         Dim contErrore As Integer = 0
         Dim erroriMsg As New System.Text.StringBuilder()
-        Dim totale As Integer = dtRisultato.Rows.Count
+        Dim totale As Integer = dt.Rows.Count
         Dim rigaCorrente As Integer = 0
 
-        Try
-            Using conn As New iDB2Connection(connStr)
-                conn.Open()
+        Using conn As New iDB2Connection(connStr)
+            conn.Open()
 
-                For Each row As DataRow In dtRisultato.Rows
-                    rigaCorrente += 1
-                    ImpostaStato($"Importazione record {rigaCorrente} di {totale}...", rigaCorrente, totale)
-                    Dim cod As String = If(row("COD_AS400") Is DBNull.Value, "", row("COD_AS400").ToString().Trim())
-                    If String.IsNullOrEmpty(cod) Then
-                        contSkip += 1
-                        Continue For
-                    End If
+            For Each row As DataRow In dt.Rows
+                rigaCorrente += 1
+                ImpostaStato($"{titolo}: importazione record {rigaCorrente} di {totale}...", rigaCorrente, totale)
+                Dim cod As String = If(row("COD_AS400") Is DBNull.Value, "", row("COD_AS400").ToString().Trim())
+                If String.IsNullOrEmpty(cod) Then
+                    contSkip += 1
+                    Continue For
+                End If
 
-                    ' Prende UM da AS400; se assente usa UM dal file Excel
-                    Dim uma As String = If(row("UM_AS400") Is DBNull.Value, "", row("UM_AS400").ToString().Trim())
-                    If String.IsNullOrEmpty(uma) AndAlso dtRisultato.Columns.Contains("UM") Then
-                        uma = If(row("UM") Is DBNull.Value, "", row("UM").ToString().Trim())
-                    End If
+                ' Prende UM da AS400; se assente usa UM dal file Excel
+                Dim uma As String = If(row("UM_AS400") Is DBNull.Value, "", row("UM_AS400").ToString().Trim())
+                If String.IsNullOrEmpty(uma) AndAlso dt.Columns.Contains("UM") Then
+                    uma = If(row("UM") Is DBNull.Value, "", row("UM").ToString().Trim())
+                End If
 
-                    Dim nettoStr As String = If(row("Netto") Is DBNull.Value, "0",
-                                                row("Netto").ToString().Trim().Replace(",", "."))
-                    Dim liaprz As Decimal = 0
-                    Decimal.TryParse(nettoStr, Globalization.NumberStyles.Number,
-                                     Globalization.CultureInfo.InvariantCulture, liaprz)
+                Dim nettoStr As String = If(row("Netto") Is DBNull.Value, "0",
+                                            row("Netto").ToString().Trim().Replace(",", "."))
+                Dim liaprz As Decimal = 0
+                Decimal.TryParse(nettoStr, Globalization.NumberStyles.Number,
+                                 Globalization.CultureInfo.InvariantCulture, liaprz)
 
-                    If liaprz = 0 Then
-                        contSkip += 1
-                        Continue For
-                    End If
+                If liaprz = 0 Then
+                    contSkip += 1
+                    Continue For
+                End If
 
-                    Try
-                        Using cmd As New iDB2Command(sql, conn)
-                            cmd.Parameters.AddWithValue("@LIASOC", "GRD")
-                            cmd.Parameters.AddWithValue("@LIAUNT", String.Empty)
-                            cmd.Parameters.AddWithValue("@LIALIS", lialis)
+                Try
+                    Using cmd As New iDB2Command(sql, conn)
+                        cmd.Parameters.AddWithValue("@LIASOC", "GRD")
+                        cmd.Parameters.AddWithValue("@LIAUNT", String.Empty)
+                        cmd.Parameters.AddWithValue("@LIALIS", lialis)
 
-                            cmd.Parameters.AddWithValue("@LIAVAL", "EUR ")
-                            cmd.Parameters.AddWithValue("@LIAFOR", liafor)
-                            cmd.Parameters.AddWithValue("@LIACLV", String.Empty)
-                            cmd.Parameters.AddWithValue("@LIACOD", cod)
-                            cmd.Parameters.AddWithValue("@LIAUMA", uma)
-                            cmd.Parameters.AddWithValue("@LIAPRZ", liaprz)
-                            cmd.Parameters.AddWithValue("@LIASC1", 0D)
-                            cmd.Parameters.AddWithValue("@LIASC2", 0D)
-                            cmd.Parameters.AddWithValue("@LIASC3", 0D)
-                            cmd.Parameters.AddWithValue("@LIASC4", 0D)
-                            cmd.Parameters.AddWithValue("@LIASCQ", 0D)
-                            cmd.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
-                            cmd.Parameters.AddWithValue("@LIADAF", "9999-12-31")
-                            cmd.Parameters.AddWithValue("@LIAFIL", 0)
-                            cmd.Parameters.AddWithValue("@LIAMAG", String.Empty)
-                            cmd.ExecuteNonQuery()
-                            contInsert += 1
-                        End Using
-                    Catch exRow As Exception
-                        contErrore += 1
-                        If contErrore <= 5 Then
-                            erroriMsg.AppendLine($"  {cod}: {exRow.Message}")
-                        End If
-                    End Try
-                Next
-            End Using
-
-            Dim msg As String = $"Importazione completata:{vbCrLf}" &
-                                $"  Inserite:  {contInsert}{vbCrLf}" &
-                                $"  Saltate (cod. AS400 mancante): {contSkip}{vbCrLf}" &
-                                $"  Errori:    {contErrore}"
-            If erroriMsg.Length > 0 Then
-                msg &= vbCrLf & vbCrLf & "Primi errori:" & vbCrLf & erroriMsg.ToString()
-            End If
-            If HaPromozioniAia(dtRisultato) Then
-                ImpostaStato("Salvataggio promozioni...")
-                msg &= vbCrLf & vbCrLf & SalvaPromozioniAia(dtRisultato, liafor, lialis, liadai)
-            End If
-            MessageBox.Show(msg)
-
-            ' Registra l'importazione in LISDATINI
-            If contInsert > 0 Then
-                Using connReg As New iDB2Connection(connStr)
-                    connReg.Open()
-                    Dim sqlReg As String =
-                        "INSERT INTO GEST_GUA.LISDATINI (LIASOC, LIALIS, LIAVAL, LIAFOR, LIADAI, LIATIP) " &
-                        "VALUES ('GRD', @LIALIS, @LIAVAL, @LIAFOR, @LIADAI, @LIATIP)"
-                    Using cmdReg As New iDB2Command(sqlReg, connReg)
-                        cmdReg.Parameters.AddWithValue("@LIALIS", lialis)
-                        cmdReg.Parameters.AddWithValue("@LIAVAL", "EUR ")
-                        cmdReg.Parameters.AddWithValue("@LIAFOR", liafor)
-                        cmdReg.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
-                        cmdReg.Parameters.AddWithValue("@LIATIP", cmbLiafor.Text)
-                        cmdReg.ExecuteNonQuery()
+                        cmd.Parameters.AddWithValue("@LIAVAL", "EUR ")
+                        cmd.Parameters.AddWithValue("@LIAFOR", liafor)
+                        cmd.Parameters.AddWithValue("@LIACLV", String.Empty)
+                        cmd.Parameters.AddWithValue("@LIACOD", cod)
+                        cmd.Parameters.AddWithValue("@LIAUMA", uma)
+                        cmd.Parameters.AddWithValue("@LIAPRZ", liaprz)
+                        cmd.Parameters.AddWithValue("@LIASC1", 0D)
+                        cmd.Parameters.AddWithValue("@LIASC2", 0D)
+                        cmd.Parameters.AddWithValue("@LIASC3", 0D)
+                        cmd.Parameters.AddWithValue("@LIASC4", 0D)
+                        cmd.Parameters.AddWithValue("@LIASCQ", 0D)
+                        cmd.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
+                        cmd.Parameters.AddWithValue("@LIADAF", "9999-12-31")
+                        cmd.Parameters.AddWithValue("@LIAFIL", 0)
+                        cmd.Parameters.AddWithValue("@LIAMAG", String.Empty)
+                        cmd.ExecuteNonQuery()
+                        contInsert += 1
                     End Using
+                Catch exRow As Exception
+                    contErrore += 1
+                    If contErrore <= 5 Then
+                        erroriMsg.AppendLine($"  {cod}: {exRow.Message}")
+                    End If
+                End Try
+            Next
+        End Using
+
+        Dim msg As String = $"{titolo} - importazione completata:{vbCrLf}" &
+                            $"  Inserite:  {contInsert}{vbCrLf}" &
+                            $"  Saltate (cod. AS400 mancante o senza prezzo di listino): {contSkip}{vbCrLf}" &
+                            $"  Errori:    {contErrore}"
+        If erroriMsg.Length > 0 Then
+            msg &= vbCrLf & vbCrLf & "Primi errori:" & vbCrLf & erroriMsg.ToString()
+        End If
+        If HaPromozioni(dt, tipo) Then
+            ImpostaStato($"{titolo}: salvataggio promozioni...")
+            msg &= vbCrLf & vbCrLf & SalvaPromozioniAia(dt, liafor, lialis, liadai, tipo)
+        End If
+
+        ' Registra l'importazione in LISDATINI
+        If contInsert > 0 Then
+            Using connReg As New iDB2Connection(connStr)
+                connReg.Open()
+                Dim sqlReg As String =
+                    "INSERT INTO GEST_GUA.LISDATINI (LIASOC, LIALIS, LIAVAL, LIAFOR, LIADAI, LIATIP) " &
+                    "VALUES ('GRD', @LIALIS, @LIAVAL, @LIAFOR, @LIADAI, @LIATIP)"
+                Using cmdReg As New iDB2Command(sqlReg, connReg)
+                    cmdReg.Parameters.AddWithValue("@LIALIS", lialis)
+                    cmdReg.Parameters.AddWithValue("@LIAVAL", "EUR ")
+                    cmdReg.Parameters.AddWithValue("@LIAFOR", liafor)
+                    cmdReg.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
+                    cmdReg.Parameters.AddWithValue("@LIATIP", tipo)
+                    cmdReg.ExecuteNonQuery()
                 End Using
+            End Using
+        End If
 
-                cmbLiafor.SelectedIndex = -1
-                txtExcel.Text = String.Empty
-                dtpIni.Value = Date.Today
-            End If
-
-        Catch ex As Exception
-            MessageBox.Show("Errore di connessione AS400: " & ex.Message)
-        Finally
-            Me.Cursor = Cursors.Default
-            cmdAs400.Enabled = True
-            ImpostaStato("Pronto.")
-        End Try
-    End Sub
+        Return (msg, contInsert)
+    End Function
 
     ' -----------------------------------------------------------------------
     ' Promozioni AIA
@@ -651,16 +662,20 @@ Public Class FrmEstrattore
     ' Nei listini AIA il prezzo caricato su AS400 è il "Listino Nuovo" (colonna Netto); le
     ' promozioni hanno un proprio periodo (data bolla dal/al), che può iniziare prima della
     ' data di validità del listino, e vengono quindi salvate a parte in Promozioni_Acquisto_Aia.
-    ' Stesso trattamento per il listino Inalca Sicilia (Prz.fix e sconti ScKg con il loro periodo).
-    Private Function HaPromozioniAia(dt As DataTable) As Boolean
-        Return (cmbLiafor.Text.StartsWith("Aia", StringComparison.OrdinalIgnoreCase) OrElse cmbLiafor.Text = "Inalca Sicilia") AndAlso
+    ' Stesso trattamento per il listino Inalca Sicilia (Prz.fix e sconti ScKg con il loro periodo)
+    ' per i listini Avimecc (prezzo netto diverso dal lordo, con le date Dal/Al) e per il listino
+    ' Amadori (Pz. promo con il periodo "DAL .. AL .." delle note).
+    Private Function HaPromozioni(dt As DataTable, tipo As String) As Boolean
+        Return (tipo.StartsWith("Aia", StringComparison.OrdinalIgnoreCase) OrElse
+                tipo.StartsWith("Avimecc", StringComparison.OrdinalIgnoreCase) OrElse
+                tipo = "Amadori" OrElse tipo = "Inalca Sicilia") AndAlso
                dt.Columns.Contains("PromoPrezzo") AndAlso dt.Columns.Contains("PromoDal") AndAlso dt.Columns.Contains("PromoAl")
     End Function
 
     ' La stessa promo compare in più listini settimanali consecutivi: la chiave è fornitore +
     ' listino + articolo + periodo, quindi una promo già presente viene solo aggiornata se cambia
     ' il prezzo (DataListino indica il listino da cui proviene il prezzo in vigore).
-    Private Function SalvaPromozioniAia(dt As DataTable, liafor As String, lialis As String, dataListino As Date) As String
+    Private Function SalvaPromozioniAia(dt As DataTable, liafor As String, lialis As String, dataListino As Date, tipo As String) As String
         Dim sql As String = "
             MERGE dbo.Promozioni_Acquisto_Aia AS t
             USING (SELECT @for AS CodiceFornitore, @vp AS ValidoPer, @cod AS CodiceArticolo,
@@ -718,7 +733,7 @@ Public Class FrmEstrattore
                             cmd.Parameters.AddWithValue("@dal", dal)
                             cmd.Parameters.AddWithValue("@al", al)
                             cmd.Parameters.AddWithValue("@datalis", dataListino)
-                            cmd.Parameters.AddWithValue("@tipo", cmbLiafor.Text)
+                            cmd.Parameters.AddWithValue("@tipo", tipo)
                             Select Case Convert.ToString(cmd.ExecuteScalar())
                                 Case "INSERT" : inserite += 1
                                 Case "UPDATE" : aggiornate += 1
@@ -734,7 +749,7 @@ Public Class FrmEstrattore
             Return "Errore nel salvataggio delle promozioni (nessuna promozione salvata): " & ex.Message
         End Try
 
-        Dim msg As String = $"Promozioni {cmbLiafor.Text}:{vbCrLf}" &
+        Dim msg As String = $"Promozioni {tipo}:{vbCrLf}" &
                             $"  Nuove:      {inserite}{vbCrLf}" &
                             $"  Aggiornate: {aggiornate}{vbCrLf}" &
                             $"  Già presenti: {invariate}"
