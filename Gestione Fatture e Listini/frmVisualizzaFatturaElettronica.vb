@@ -129,12 +129,28 @@ Public Class frmVisualizzaFatturaElettronica
         End If
     End Sub
 
+    ' Con Ctrl/Maiusc+clic si possono selezionare più fatture da confrontare insieme con un file
+    ' del fornitore che le contiene tutte
     Private Sub btnListaDdt_Click(sender As Object, e As EventArgs) Handles btnListaDdt.Click
-        If dgvFatture.CurrentRow Is Nothing Then
-            MsgBox("Seleziona una fattura dalla griglia.")
+        Dim ids = dgvFatture.SelectedRows.Cast(Of DataGridViewRow)().
+            Select(Function(r) CInt(r.Cells("ID_Fattura").Value)).ToList()
+        If ids.Count = 0 AndAlso dgvFatture.CurrentRow IsNot Nothing Then ids.Add(CInt(dgvFatture.CurrentRow.Cells("ID_Fattura").Value))
+        If ids.Count = 0 Then
+            MsgBox("Seleziona una o più fatture dalla griglia (Ctrl+clic o Maiusc+clic per selezionarne più di una).")
             Return
         End If
-        Using frm As New frmConfrontoDdtFattura(CInt(dgvFatture.CurrentRow.Cells("ID_Fattura").Value))
+
+        If dgvFatture.Columns.Contains("Fornitore") Then
+            Dim fornitori = dgvFatture.SelectedRows.Cast(Of DataGridViewRow)().
+                Select(Function(r) r.Cells("Fornitore").Value.ToString()).Distinct().ToList()
+            If fornitori.Count > 1 AndAlso MessageBox.Show(
+                    "Le fatture selezionate sono di fornitori diversi:" & vbCrLf & String.Join(vbCrLf, fornitori) & vbCrLf & vbCrLf & "Procedere comunque?",
+                    "Lista DDT", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.No Then
+                Return
+            End If
+        End If
+
+        Using frm As New frmConfrontoDdtFattura(ids)
             frm.ShowDialog(Me)
         End Using
     End Sub

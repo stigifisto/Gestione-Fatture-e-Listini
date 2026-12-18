@@ -228,7 +228,8 @@ Public Class frmPrezziAS400
     ''' compresa nel range di validità. Il ValidoPer da usare viene determinato tramite
     ''' FornitoriListini (per fornitore + centro di costo); se non c'è una corrispondenza
     ''' specifica, oppure per quel ValidoPer non esiste un listino applicabile, si ripiega
-    ''' sul ValidoPer '01EUR'.
+    ''' sul ValidoPer '01EUR'. Se la riga ha un listino proprio (Fatture_AS400.LIALIS, alimentato per
+    ''' Inalca dal TLIST di ULTROCCHI.ORDTES) si usa per primo il ValidoPer LIALIS + 'EUR'.
     ''' Con il listino AS400, se la data bolla cade nel periodo di una promozione dello stesso
     ''' listino (Promozioni_Acquisto_Aia, caricate dai listini PDF AIA) il confronto si fa con il
     ''' prezzo promo invece che con il prezzo di listino.
@@ -263,6 +264,7 @@ Public Class frmPrezziAS400
                 f.MOANFT AS NumeroFattura,
                 f.MOAQTA AS Quantita,
                 f.MOAPRZ AS PrezzoFatturato,
+                f.LIALIS AS ListinoFattura,
                 lst.ValidoPer AS ValidoPerUtilizzato,
                 lst.PrezzoNettoCalcolato AS Prezzo_Listino,
                 pr.PrezzoPromo AS Prezzo_Promo,
@@ -295,10 +297,12 @@ Public Class frmPrezziAS400
                   AND LTRIM(RTRIM(l." & colonnaArticoloListino & ")) = LTRIM(RTRIM(f.MOACOD))
                   AND f.MOADBO >= l.DataInizioValidita
                   AND (l.DataFineValidita IS NULL OR f.MOADBO <= l.DataFineValidita)
-                  AND (l.ValidoPer = vp.VALIDOPER OR l.ValidoPer = '01EUR')
-                -- A parità di ValidoPer vince il prezzo più recente, nel caso in tabella
-                -- restino periodi di validità sovrapposti.
-                ORDER BY CASE WHEN l.ValidoPer = vp.VALIDOPER THEN 0 ELSE 1 END, l.DataInizioValidita DESC
+                  AND (l.ValidoPer = vp.VALIDOPER OR l.ValidoPer = '01EUR' OR l.ValidoPer = f.LIALIS + 'EUR')
+                -- Prima il listino della fattura (Inalca: TLIST di ORDTES, es. 71/GM/ME), poi quello
+                -- del centro di costo, infine 01EUR. A parità di ValidoPer vince il prezzo più
+                -- recente, nel caso in tabella restino periodi di validità sovrapposti.
+                ORDER BY CASE WHEN l.ValidoPer = f.LIALIS + 'EUR' THEN 0 WHEN l.ValidoPer = vp.VALIDOPER THEN 1 ELSE 2 END,
+                         l.DataInizioValidita DESC
             ) lst
             " & sqlPromo & "
             CROSS APPLY (SELECT COALESCE(pr.PrezzoPromo, lst.PrezzoNettoCalcolato) AS Prezzo) px

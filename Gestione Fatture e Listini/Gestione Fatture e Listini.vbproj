@@ -203,6 +203,8 @@
     <Compile Include="ModuloRichiestaMassivaXml.vb" />
     <Compile Include="ModuloEsportaFattureMD.vb" />
     <Compile Include="ModuloListinoInfinityVersoAS400.vb" />
+    <Compile Include="ModuloListiniInalca.vb" />
+    <Compile Include="ModuloSceltaListino.vb" />
     <Compile Include="ModuloEliminaImportazioneListino.vb" />
     <Compile Include="ModuloConfrontoDdtFattura.vb" />
     <Compile Include="frmConfrontoDdtFattura.vb">

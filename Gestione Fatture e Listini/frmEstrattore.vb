@@ -1,4 +1,4 @@
-Imports System.Data.SqlClient
+﻿Imports System.Data.SqlClient
 Imports System.Diagnostics
 Imports IBM.Data.DB2.iSeries
 Imports OfficeOpenXml
@@ -17,6 +17,20 @@ Public Class FrmEstrattore
         Dim pdfInput As String = txtCarica.Text
         Dim excelOutput As String = txtSalva.Text
         Dim fornitore As String = cmbFornitori.Text
+
+        ' Aia e Inalca hanno una sola voce: il listino si riconosce dal nome del file o, se il nome
+        ' non basta, si sceglie da un elenco (per Inalca solo i listini PDF: gli Excel si caricano
+        ' dal pulsante del file Excel)
+        Dim tipoDaFile As String = Nothing
+        If fornitore = "Aia" Then
+            tipoDaFile = TipoListinoAiaOScelta(Me, pdfInput)
+            If tipoDaFile Is Nothing Then Exit Sub
+            fornitore = tipoDaFile
+        ElseIf fornitore = "Inalca" Then
+            tipoDaFile = TipoListinoInalcaOScelta(Me, pdfInput, soloPdf:=True)
+            If tipoDaFile Is Nothing Then Exit Sub
+            fornitore = tipoDaFile
+        End If
 
         If Not IO.File.Exists(estrattoreExe) Then
             MessageBox.Show("File non trovato: " & estrattoreExe & vbCrLf & "Reinstallare l'applicazione.")
@@ -57,12 +71,18 @@ Public Class FrmEstrattore
                     Dim idx As Integer = cmbLiafor.FindStringExact(cmbFornitori.Text)
                     If idx >= 0 Then cmbLiafor.SelectedIndex = idx
                     ImpostaStato("Caricamento dati Excel e interrogazione AS400...")
-                    CaricaExcelInGriglia(excelOutput)
+                    CaricaExcelInGriglia(excelOutput, tipoDaFile)
 
-                    ImpostaStato("Estrazione data validità dal PDF...")
-                    Dim dataValidita As Date? = EstrapolDataValidita(pdfInput)
-                    If dataValidita.HasValue Then
-                        dtpIni.Value = dataValidita.Value
+                    If tipoDaFile = TipoGuardamiglioSicilia Then
+                        ' Decorrenza: lunedì della settimana indicata nel nome del file
+                        Dim sett As Integer? = SettimanaDaNome(pdfInput)
+                        If sett.HasValue Then dtpIni.Value = LunediSettimana(sett.Value)
+                    Else
+                        ImpostaStato("Estrazione data validità dal PDF...")
+                        Dim dataValidita As Date? = EstrapolDataValidita(pdfInput)
+                        If dataValidita.HasValue Then
+                            dtpIni.Value = dataValidita.Value
+                        End If
                     End If
                 End If
             End Using
@@ -105,13 +125,10 @@ Public Class FrmEstrattore
             New Fornitore("Fileni Elaborati", "00000665"),
             New Fornitore("Fileni Panati", "00000665"),
             New Fornitore("Aia", "00000004"),
-            New Fornitore("Aia MD Nord", "00000004"),
-            New Fornitore("Aia MD Sud", "00000004"),
-            New Fornitore("Aia Coop Sicilia", "00000004"),
             New Fornitore("Amadori", "00006572"),
             New Fornitore("Avimecc", "00001632"),
             New Fornitore("Cinque Stelle", "00000447"),
-            New Fornitore("Inalca Sicilia", "00007003")
+            New Fornitore("Inalca", "00007003")
         }
 
         cmbFornitori.DataSource = listaFornitori
@@ -124,9 +141,6 @@ Public Class FrmEstrattore
             New Fornitore("Fileni Elaborati", "00000665"),
             New Fornitore("Fileni Panati", "00000665"),
             New Fornitore("Aia", "00000004"),
-            New Fornitore("Aia MD Nord", "00000004"),
-            New Fornitore("Aia MD Sud", "00000004"),
-            New Fornitore("Aia Coop Sicilia", "00000004"),
             New Fornitore("Amadori", "00006572"),
             New Fornitore("Avimecc", "00001632"),
             New Fornitore("Avimecc MD Sicilia", "00001632"),
@@ -134,8 +148,6 @@ Public Class FrmEstrattore
             New Fornitore("Avimecc Coop Sicilia", "00001632"),
             New Fornitore("Cinque Stelle", "00000447"),
             New Fornitore("Inalca", "00007003"),
-            New Fornitore("Inalca Suino", "00007003"),
-            New Fornitore("Inalca Sicilia", "00007003"),
             New Fornitore("Fiorani", "00008411"),
             New Fornitore("C.C.M.", "00009638")
         }
@@ -175,21 +187,50 @@ Public Class FrmEstrattore
         End Try
     End Sub
 
-    Private Sub CaricaExcelInGriglia(percorso As String)
+    ' Tipo del listino Aia o Inalca caricato in griglia (es. "Aia MD Sud", "Inalca Suino"),
+    ' riconosciuto dal nome del file o scelto dall'utente
+    Private tipoListino As String
+
+    Private Sub CaricaExcelInGriglia(percorso As String, Optional tipoDaFile As String = Nothing)
         If cmbLiafor.SelectedItem Is Nothing Then
             MessageBox.Show("Seleziona prima il fornitore.")
             Exit Sub
         End If
 
         Try
-            Dim isFiorani As Boolean = cmbLiafor.Text = "Fiorani" OrElse cmbLiafor.Text = "Inalca Suino"
-            Dim isInalca As Boolean = cmbLiafor.Text = "Inalca"
+            dgvRisultati.DataSource = Nothing
+            tipoListino = Nothing
             ImpostaStato("Lettura file Excel...")
             Dim dtExcel As DataTable
-            If isFiorani Then
+            If cmbLiafor.Text = "Inalca" Then
+                ' Nome non riconosciuto: si sceglie il listino da un elenco
+                Dim tipo As String = If(tipoDaFile, TipoListinoInalcaOScelta(Me, percorso, soloPdf:=False))
+                If tipo Is Nothing Then Exit Sub
+                Dim decorrenza As Date? = Nothing
+                If tipo = TipoBase Then
+                    Dim letto = LeggiListinoBase(percorso)
+                    dtExcel = letto.Righe : decorrenza = letto.Decorrenza
+                ElseIf tipo = TipoSuino Then
+                    Dim letto = LeggiListinoMontagna(percorso)
+                    dtExcel = letto.Righe : decorrenza = letto.Decorrenza
+                Else
+                    ' Listini PDF: file Excel prodotto dall'estrattore
+                    dtExcel = LeggiExcel(percorso)
+                    If tipo = TipoGuardamiglioSicilia Then
+                        Dim sett As Integer? = SettimanaDaNome(percorso)
+                        If sett.HasValue Then decorrenza = LunediSettimana(sett.Value)
+                    End If
+                End If
+                If decorrenza.HasValue Then dtpIni.Value = decorrenza.Value
+                tipoListino = tipo
+            ElseIf cmbLiafor.Text = "Aia" Then
+                ' Nome non riconosciuto: si sceglie il listino da un elenco
+                Dim tipo As String = If(tipoDaFile, TipoListinoAiaOScelta(Me, percorso))
+                If tipo Is Nothing Then Exit Sub
+                dtExcel = LeggiExcel(percorso)
+                tipoListino = tipo
+            ElseIf cmbLiafor.Text = "Fiorani" Then
                 dtExcel = LeggiExcelFiorani(percorso)
-            ElseIf isInalca Then
-                dtExcel = LeggiExcelInalca(percorso)
             Else
                 dtExcel = LeggiExcel(percorso)
             End If
@@ -281,41 +322,6 @@ Public Class FrmEstrattore
                 newRow("Codice") = codice
                 newRow("Descrizione") = If(ws.Cells(row, 2).Value IsNot Nothing, ws.Cells(row, 2).Value.ToString().Trim(), "")
                 newRow("UM") = If(ws.Cells(row, 3).Value IsNot Nothing, ws.Cells(row, 3).Value.ToString().Trim(), "")
-                newRow("Netto") = nettoStr
-                dt.Rows.Add(newRow)
-            Next
-        End Using
-
-        Return dt
-    End Function
-
-    ' Inalca: B=Codice, C=Descrizione, E=Netto, UM assente
-    Private Function LeggiExcelInalca(percorso As String) As DataTable
-        Dim dt As New DataTable()
-        dt.Columns.Add("Codice")
-        dt.Columns.Add("Descrizione")
-        dt.Columns.Add("UM")
-        dt.Columns.Add("Netto")
-
-        Using package As New ExcelPackage(New System.IO.FileInfo(percorso))
-            Dim ws As ExcelWorksheet = package.Workbook.Worksheets(1)
-            If ws.Dimension Is Nothing Then Return dt
-
-            Dim lastRow As Integer = ws.Dimension.End.Row
-
-            For row As Integer = 2 To lastRow
-                Dim codice As String = If(ws.Cells(row, 2).Value IsNot Nothing, ws.Cells(row, 2).Value.ToString().Trim(), "")
-                Dim dummyLong As Long
-                If String.IsNullOrEmpty(codice) OrElse Not Long.TryParse(codice, dummyLong) Then Continue For
-
-                Dim nettoStr As String = If(ws.Cells(row, 5).Value IsNot Nothing, ws.Cells(row, 5).Value.ToString().Trim(), "")
-                Dim dummyDec As Decimal
-                If String.IsNullOrEmpty(nettoStr) OrElse Not Decimal.TryParse(nettoStr, Globalization.NumberStyles.Number, Globalization.CultureInfo.InvariantCulture, dummyDec) Then Continue For
-
-                Dim newRow As DataRow = dt.NewRow()
-                newRow("Codice") = codice
-                newRow("Descrizione") = If(ws.Cells(row, 3).Value IsNot Nothing, ws.Cells(row, 3).Value.ToString().Trim(), "")
-                newRow("UM") = "KG"
                 newRow("Netto") = nettoStr
                 dt.Rows.Add(newRow)
             Next
@@ -449,6 +455,7 @@ Public Class FrmEstrattore
                 messaggi.Add(esito.Messaggio)
                 If esito.Inserite > 0 Then caricato = True
             Next
+            If cmbLiafor.Text = "Inalca" AndAlso tipoListino = TipoSuino Then messaggi.Add(AggiornaGMDaSuino(dtRisultato, liafor, liadai))
             MessageBox.Show(String.Join(vbCrLf & vbCrLf & New String("-"c, 40) & vbCrLf & vbCrLf, messaggi))
 
             If caricato Then
@@ -465,16 +472,66 @@ Public Class FrmEstrattore
         End Try
     End Sub
 
+    ' Eccezioni Inalca (ModuloListiniInalca.CodiciGMDaSuino): il prezzo del suino MONTAGNA va nel
+    ' listino GM alla stessa data, sostituendo l'eventuale riga già presente.
+    Private Function AggiornaGMDaSuino(dt As DataTable, liafor As String, liadai As Date) As String
+        Dim eccezioni As DataTable = FiltraEccezioniGM(dt, soloEccezioni:=True)
+        If eccezioni.Rows.Count = 0 Then Return "Listino GM: nessun articolo da prendere dal suino MONTAGNA."
+        Dim connStr As String = "DataSource=192.168.2.200;UserID=edpuser;Password=edpuser;DefaultCollection=inadati"
+        Dim fatti As New List(Of String)()
+        Using conn As New iDB2Connection(connStr)
+            conn.Open()
+            Using trans As iDB2Transaction = conn.BeginTransaction()
+                Try
+                    For Each row As DataRow In eccezioni.Rows
+                        Dim cod As String = If(row("COD_AS400") Is DBNull.Value, "", row("COD_AS400").ToString().Trim())
+                        Dim prezzo As Decimal
+                        If cod = "" OrElse Not Decimal.TryParse(row("Netto").ToString().Trim().Replace(",", "."), Globalization.NumberStyles.Number,
+                                                               Globalization.CultureInfo.InvariantCulture, prezzo) OrElse prezzo <= 0 Then Continue For
+                        Dim uma As String = If(row("UM_AS400") Is DBNull.Value, "", row("UM_AS400").ToString().Trim())
+                        If uma = "" Then uma = row("UM").ToString().Trim()
+                        Using cmd As New iDB2Command("DELETE FROM PJVARGRD.OALIA£2L WHERE LIASOC='GRD' AND LIALIS='GM' AND LIAVAL='EUR ' " &
+                                                     "AND LIAFOR=@LIAFOR AND LIACOD=@LIACOD AND LIADAI=@LIADAI", conn, trans)
+                            cmd.Parameters.AddWithValue("@LIAFOR", liafor)
+                            cmd.Parameters.AddWithValue("@LIACOD", cod)
+                            cmd.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
+                            cmd.ExecuteNonQuery()
+                        End Using
+                        Using cmd As New iDB2Command(
+                            "INSERT INTO PJVARGRD.OALIA£2L (LIASOC, LIAUNT, LIALIS, LIAVAL, LIAFOR, LIACLV, LIACOD, LIAUMA, LIAPRZ, " &
+                            " LIASC1, LIASC2, LIASC3, LIASC4, LIASCQ, LIADAI, LIADAF, LIAFIL, LIAMAG) " &
+                            "VALUES ('GRD', '', 'GM', 'EUR ', @LIAFOR, '', @LIACOD, @LIAUMA, @LIAPRZ, 0, 0, 0, 0, 0, @LIADAI, '9999-12-31', 0, '')", conn, trans)
+                            cmd.Parameters.AddWithValue("@LIAFOR", liafor)
+                            cmd.Parameters.AddWithValue("@LIACOD", cod)
+                            cmd.Parameters.AddWithValue("@LIAUMA", uma)
+                            cmd.Parameters.AddWithValue("@LIAPRZ", prezzo)
+                            cmd.Parameters.AddWithValue("@LIADAI", liadai.ToString("yyyy-MM-dd"))
+                            cmd.ExecuteNonQuery()
+                        End Using
+                        fatti.Add($"{row("Codice")} (AS400 {cod}) = {prezzo:0.00##}")
+                    Next
+                    trans.Commit()
+                Catch ex As Exception
+                    trans.Rollback()
+                    Return "Listino GM, prezzi dal suino MONTAGNA: errore, nessuna modifica: " & ex.Message
+                End Try
+            End Using
+        End Using
+        Return "Listino GM, prezzi dal suino MONTAGNA: " & If(fatti.Count = 0, "nessuno", String.Join(", ", fatti))
+    End Function
+
     ' Codice listino AS400 (LIALIS) del tipo di listino scelto
     Private Function LialisDaTipo(tipo As String) As String
         Select Case tipo
-            Case "Aia MD Nord" : Return "02"
-            Case "Aia MD Sud" : Return "03"
-            Case "Aia Coop Sicilia" : Return "04"
+            Case TipoAiaMdNord : Return "02"
+            Case TipoAiaMdSud : Return "03"
+            Case TipoAiaCoopSicilia : Return "04"
             Case "Avimecc MD Sicilia" : Return "03"
             Case "Avimecc Coop Sicilia" : Return "04"
             Case "Avimecc Coop Calabria" : Return "05"
-            Case "Inalca Sicilia" : Return "ME"
+            Case TipoCapoDOrlando, TipoGuardamiglioSicilia : Return "ME"
+            Case TipoBase, TipoSuino : Return "71"
+            Case TipoGuardamiglio : Return "GM"
             Case Else : Return "01"
         End Select
     End Function
@@ -497,6 +554,15 @@ Public Class FrmEstrattore
     ' listino, quello del fornitore scelto.
     Private Function DividiPerListino(dt As DataTable) As List(Of (Lialis As String, Tipo As String, Righe As DataTable))
         Dim gruppi As New List(Of (Lialis As String, Tipo As String, Righe As DataTable))()
+        If cmbLiafor.Text = "Inalca" OrElse cmbLiafor.Text = "Aia" Then
+            If tipoListino Is Nothing Then Throw New ApplicationException($"Listino {cmbLiafor.Text} non riconosciuto: ricarica il file.")
+            ' Suino MONTAGNA: gli articoli presenti anche nel listino base non vanno nel 71 (vale il
+            ' prezzo del base) ma nel GM, vedi AggiornaGMDaSuino
+            gruppi.Add((LialisDaTipo(tipoListino), tipoListino, If(tipoListino = TipoSuino, FiltraEccezioniGM(dt, soloEccezioni:=False), dt)))
+            ' Il listino base Inalca (71) si carica insieme al listino Guardamiglio GM, con 0,50 €/kg in più
+            If tipoListino = TipoBase Then gruppi.Add((LialisDaTipo(TipoGuardamiglio), TipoGuardamiglio, ListinoGM(dt)))
+            Return gruppi
+        End If
         If Not dt.Columns.Contains("Listino") Then
             gruppi.Add((LialisDaTipo(cmbLiafor.Text), cmbLiafor.Text, dt))
             Return gruppi
@@ -589,6 +655,16 @@ Public Class FrmEstrattore
                     Continue For
                 End If
 
+                ' Amadori senza listino P1: il Pz. promo, se c'è, sostituisce il Pz.cessione nel listino 01
+                If tipo = "Amadori" AndAlso Not SalvaPromoAmadoriSuP1 AndAlso dt.Columns.Contains("PromoPrezzo") Then
+                    Dim promo As Decimal = 0
+                    If row("PromoPrezzo") IsNot DBNull.Value AndAlso
+                       Decimal.TryParse(row("PromoPrezzo").ToString().Trim().Replace(",", "."), Globalization.NumberStyles.Number,
+                                        Globalization.CultureInfo.InvariantCulture, promo) AndAlso promo > 0 Then
+                        liaprz = promo
+                    End If
+                End If
+
                 Try
                     Using cmd As New iDB2Command(sql, conn)
                         cmd.Parameters.AddWithValue("@LIASOC", "GRD")
@@ -665,10 +741,15 @@ Public Class FrmEstrattore
     ' Stesso trattamento per il listino Inalca Sicilia (Prz.fix e sconti ScKg con il loro periodo)
     ' per i listini Avimecc (prezzo netto diverso dal lordo, con le date Dal/Al) e per il listino
     ' Amadori (Pz. promo con il periodo "DAL .. AL .." delle note).
+    '
+    ' Amadori: per ora le promo NON vanno nel listino P1 ma il Pz. promo viene caricato come prezzo
+    ' del listino 01 (come prima). Per tornare a salvarle nel P1 basta mettere True.
+    Private Const SalvaPromoAmadoriSuP1 As Boolean = False
+
     Private Function HaPromozioni(dt As DataTable, tipo As String) As Boolean
         Return (tipo.StartsWith("Aia", StringComparison.OrdinalIgnoreCase) OrElse
                 tipo.StartsWith("Avimecc", StringComparison.OrdinalIgnoreCase) OrElse
-                tipo = "Amadori" OrElse tipo = "Inalca Sicilia") AndAlso
+                (tipo = "Amadori" AndAlso SalvaPromoAmadoriSuP1) OrElse tipo = "Inalca Sicilia") AndAlso
                dt.Columns.Contains("PromoPrezzo") AndAlso dt.Columns.Contains("PromoDal") AndAlso dt.Columns.Contains("PromoAl")
     End Function
 

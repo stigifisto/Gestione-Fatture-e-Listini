@@ -171,7 +171,12 @@ Public Class frmConsolidamentoDati
 
             Await Task.Run(Sub() ModuloImportListiniInfinity.SalvaFattureAS400SuSQL(dt, dataInizio, progress))
 
-            MsgBox($"Fatture AS400: importazione completata — {dt.Rows.Count} righe inserite.")
+            ProgressBar1.Style = ProgressBarStyle.Marquee
+            lblStatus.Text = "Listini delle fatture Inalca (ORDTES)..."
+            Dim inalca = Await Task.Run(Function() ModuloImportListiniInfinity.AggiornaListinoFattureInalca(dataInizio))
+
+            MsgBox($"Fatture AS400: importazione completata — {dt.Rows.Count} righe inserite." & vbCrLf &
+                   $"Listino delle righe Inalca: {inalca.Aggiornate} assegnate, {inalca.SenzaListino} senza listino in ORDTES.")
         Catch ex As Exception
             MsgBox("Errore durante l'importazione delle fatture da AS400: " & ex.Message, MsgBoxStyle.Critical)
         Finally

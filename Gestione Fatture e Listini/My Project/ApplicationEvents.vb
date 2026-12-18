@@ -91,6 +91,13 @@ Namespace My
                 ScriviLog(logPath, $"ERRORE Fatture AS400: {ex.Message}")
             End Try
 
+            Try
+                Dim inalca = ModuloImportListiniInfinity.AggiornaListinoFattureInalca(dataInizioFatture)
+                ScriviLog(logPath, $"Listino fatture Inalca (ORDTES): {inalca.Aggiornate} righe assegnate, {inalca.SenzaListino} senza listino.")
+            Catch ex As Exception
+                ScriviLog(logPath, $"ERRORE listino fatture Inalca: {ex.Message}")
+            End Try
+
             ScriviLog(logPath, "=== Importazione notturna fatture AS400 terminata ===")
         End Sub
 

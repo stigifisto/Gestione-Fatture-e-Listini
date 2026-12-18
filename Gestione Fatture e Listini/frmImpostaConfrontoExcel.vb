@@ -124,18 +124,33 @@ Public Class frmImpostaConfrontoExcel
         EvidenziaScelte(Nothing, EventArgs.Empty)
     End Sub
 
+    ' Priorità della colonna con il numero DDT, dalla più alta: "N Bolla", "N. bolla", "Numero bolla"
+    ' (o DDT), poi "Bolla"/"DDT" da soli, infine "Documento"/"N. doc". Le colonne di data sono escluse.
+    Private Shared ReadOnly reNumeroBolla As New Regex("\b(numero|num|nr|n)(?![a-z])\.?\s*°?\.?\s*(bolla|bolle|ddt|d\.d\.t\.?)", RegexOptions.IgnoreCase)
+    Private Shared ReadOnly reBolla As New Regex("bolla|bolle|\bddt\b|d\.d\.t", RegexOptions.IgnoreCase)
+    Private Shared ReadOnly reDocumento As New Regex("documento|\bn\.?\s*doc|num.*doc", RegexOptions.IgnoreCase)
+
+    Private Shared Function PunteggioColonnaDdt(testo As String) As Integer
+        If testo.ToLower().Contains("data") Then Return 0
+        If reNumeroBolla.IsMatch(testo) Then Return 3
+        If reBolla.IsMatch(testo) Then Return 2
+        If reDocumento.IsMatch(testo) Then Return 1
+        Return 0
+    End Function
+
     ' Cerca nelle prime righe un'intestazione con una colonna DDT e una colonna importo
     Private Sub RiconosciIntestazione(t As DataTable)
-        Dim reDdt As New Regex("ddt|bolla|bolle|d\.d\.t|documento|n\.\s*doc|num.*doc", RegexOptions.IgnoreCase)
         Dim reImporto As New Regex("import|imponibile|totale|valore|netto|ammontare", RegexOptions.IgnoreCase)
         For r As Integer = 0 To Math.Min(t.Rows.Count, 30) - 1
-            Dim colDdt As Integer = -1, colImp As Integer = -1
+            Dim colDdt As Integer = -1, colImp As Integer = -1, migliore As Integer = 0
             For c As Integer = 0 To t.Columns.Count - 1
                 Dim testo As String = If(t.Rows(r)(c) Is DBNull.Value, "", t.Rows(r)(c).ToString())
                 If testo = "" OrElse testo.Length > 40 Then Continue For
-                If colDdt < 0 AndAlso reDdt.IsMatch(testo) AndAlso Not testo.ToLower().Contains("data") Then
+                Dim punteggio As Integer = PunteggioColonnaDdt(testo)
+                If punteggio > migliore Then
+                    migliore = punteggio
                     colDdt = c
-                ElseIf reImporto.IsMatch(testo) Then
+                ElseIf punteggio = 0 AndAlso reImporto.IsMatch(testo) Then
                     colImp = c ' l'ultima colonna importo della riga, di solito il totale
                 End If
             Next

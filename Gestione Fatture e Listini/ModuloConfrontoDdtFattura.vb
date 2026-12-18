@@ -6,8 +6,8 @@ Imports OfficeOpenXml
 Imports OfficeOpenXml.Style
 
 ''' <summary>
-''' Lista dei DDT di una fattura elettronica con il relativo importo, esportabile in Excel e
-''' confrontabile con l'analoga lista fornita dal fornitore in un file Excel.
+''' Lista dei DDT di una o più fatture elettroniche con il relativo importo, esportabile in Excel e
+''' confrontabile con l'analoga lista fornita dal fornitore in un file Excel (anche con più fatture).
 ''' L'importo di un DDT è la somma delle righe collegate (Fatture_DDT.RiferimentoNumeroLinea =
 ''' Fatture_Righe.NumeroLinea). Se la fattura ha un solo DDT, le righe senza riferimento vanno a
 ''' quel DDT; altrimenti finiscono in "Righe senza DDT".
@@ -18,6 +18,8 @@ Public Module ModuloConfrontoDdtFattura
     Private Const Tolleranza As Decimal = 0.01D
 
     Public Class DdtFattura
+        ''' <summary>Fattura di appartenenza, es. "123430/V1 del 20/11/2026".</summary>
+        Public Property Fattura As String = ""
         Public Property Numero As String
         Public Property Data As Date?
         Public Property Righe As Integer
@@ -47,6 +49,7 @@ Public Module ModuloConfrontoDdtFattura
     End Class
 
     Public Class RigaConfronto
+        Public Property Fattura As String = ""
         Public Property NumeroFattura As String = ""
         Public Property DataDdt As Date?
         Public Property ImportoFattura As Decimal?
@@ -166,6 +169,32 @@ Public Module ModuloConfrontoDdtFattura
         Return elenco
     End Function
 
+    ''' <summary>DDT di più fatture, ognuno con l'indicazione della fattura di appartenenza.</summary>
+    Public Function CaricaDdtFatture(testate As List(Of TestataFattura)) As List(Of DdtFattura)
+        Dim elenco As New List(Of DdtFattura)()
+        For Each t In testate.OrderBy(Function(x) x.DataFattura).ThenBy(Function(x) x.NumeroFattura)
+            For Each d In CaricaDdtFattura(t.IdFattura)
+                d.Fattura = EtichettaFattura(t)
+                elenco.Add(d)
+            Next
+        Next
+        Return elenco
+    End Function
+
+    Public Function EtichettaFattura(t As TestataFattura) As String
+        Return $"{t.NumeroFattura} del {t.DataFattura:dd/MM/yyyy}"
+    End Function
+
+    ''' <summary>Descrizione delle fatture per intestazioni e titoli.</summary>
+    Public Function DescriviFatture(testate As List(Of TestataFattura)) As String
+        Dim fornitori = String.Join(", ", testate.Select(Function(t) t.Fornitore).Distinct())
+        Dim totale As Decimal = testate.Sum(Function(t) t.TotaleDocumento)
+        If testate.Count = 1 Then
+            Return $"{fornitori} — fattura {EtichettaFattura(testate(0))} — totale documento {totale:N2}"
+        End If
+        Return $"{fornitori} — {testate.Count} fatture ({String.Join(", ", testate.OrderBy(Function(t) t.DataFattura).Select(Function(t) t.NumeroFattura))}) — totale documenti {totale:N2}"
+    End Function
+
     Private Function ChiaveDdt(numero As String, data As Date?) As String
         Return numero & "|" & If(data.HasValue, data.Value.ToString("yyyyMMdd"), "")
     End Function
@@ -280,7 +309,7 @@ Public Module ModuloConfrontoDdtFattura
 
         For Each ddt In ddtFattura
             Dim rc As New RigaConfronto With {
-                .NumeroFattura = ddt.Numero, .DataDdt = ddt.Data, .ImportoFattura = ddt.Importo(ivato)}
+                .Fattura = ddt.Fattura, .NumeroFattura = ddt.Numero, .DataDdt = ddt.Data, .ImportoFattura = ddt.Importo(ivato)}
             risultato.Add(rc)
             If ddt.Numero = EtichettaSenzaDdt Then
                 rc.Esito = EsitoSoloFattura
@@ -351,65 +380,77 @@ Public Module ModuloConfrontoDdtFattura
     ' Export Excel
     ' -----------------------------------------------------------------------
 
-    Public Sub EsportaExcel(percorso As String, testata As TestataFattura, ddt As List(Of DdtFattura),
+    ''' <summary>
+    ''' Foglio "DDT fattura" con tutti i DDT e, se c'è un confronto, foglio "Confronto" con le righe
+    ''' passate (quelle degli esiti mostrati a video). La colonna Fattura c'è solo con più fatture.
+    ''' </summary>
+    Public Sub EsportaExcel(percorso As String, testate As List(Of TestataFattura), ddt As List(Of DdtFattura),
                             confronto As List(Of RigaConfronto), descrizioneConfronto As String)
+        Dim conFattura As Boolean = testate.Count > 1
+        Dim k As Integer = If(conFattura, 1, 0)       ' scostamento delle colonne
+        Dim L = Function(col As Integer) LetteraColonna(col - 1)
+
         Using package As New ExcelPackage()
             Dim ws = package.Workbook.Worksheets.Add("DDT fattura")
-            Dim riga As Integer = ScriviIntestazione(ws, testata, "Elenco DDT della fattura")
+            Dim riga As Integer = ScriviIntestazione(ws, testate, If(conFattura, "Elenco DDT delle fatture", "Elenco DDT della fattura"))
 
-            ScriviTitoli(ws, riga, {"Numero DDT", "Data DDT", "Righe", "Imponibile", "Totale IVA inclusa", "Note"})
+            ScriviTitoli(ws, riga, If(conFattura, {"Fattura"}, {}).Concat(
+                         {"Numero DDT", "Data DDT", "Righe", "Imponibile", "Totale IVA inclusa", "Note"}).ToArray())
             Dim primaRiga As Integer = riga + 1
             For Each d In ddt
                 riga += 1
-                ws.Cells(riga, 1).Value = d.Numero
-                If d.Data.HasValue Then ws.Cells(riga, 2).Value = d.Data.Value
-                ws.Cells(riga, 3).Value = d.Righe
-                If d.Imponibile.HasValue Then ws.Cells(riga, 4).Value = d.Imponibile.Value
-                If d.TotaleIvato.HasValue Then ws.Cells(riga, 5).Value = d.TotaleIvato.Value
-                ws.Cells(riga, 6).Value = d.Nota
+                If conFattura Then ws.Cells(riga, 1).Value = d.Fattura
+                ws.Cells(riga, 1 + k).Value = d.Numero
+                If d.Data.HasValue Then ws.Cells(riga, 2 + k).Value = d.Data.Value
+                ws.Cells(riga, 3 + k).Value = d.Righe
+                If d.Imponibile.HasValue Then ws.Cells(riga, 4 + k).Value = d.Imponibile.Value
+                If d.TotaleIvato.HasValue Then ws.Cells(riga, 5 + k).Value = d.TotaleIvato.Value
+                ws.Cells(riga, 6 + k).Value = d.Nota
             Next
             riga += 1
             ws.Cells(riga, 1).Value = "TOTALE"
-            ws.Cells(riga, 3).Formula = $"SUM(C{primaRiga}:C{riga - 1})"
-            ws.Cells(riga, 4).Formula = $"SUM(D{primaRiga}:D{riga - 1})"
-            ws.Cells(riga, 5).Formula = $"SUM(E{primaRiga}:E{riga - 1})"
-            ws.Cells(riga, 1, riga, 6).Style.Font.Bold = True
-            ws.Cells(riga, 1, riga, 6).Style.Border.Top.Style = ExcelBorderStyle.Thin
-            ws.Cells(primaRiga, 2, riga, 2).Style.Numberformat.Format = "dd/mm/yyyy"
-            ws.Cells(primaRiga, 4, riga, 5).Style.Numberformat.Format = "#,##0.00"
+            For Each col In {3 + k, 4 + k, 5 + k}
+                ws.Cells(riga, col).Formula = $"SUM({L(col)}{primaRiga}:{L(col)}{riga - 1})"
+            Next
+            ws.Cells(riga, 1, riga, 6 + k).Style.Font.Bold = True
+            ws.Cells(riga, 1, riga, 6 + k).Style.Border.Top.Style = ExcelBorderStyle.Thin
+            ws.Cells(primaRiga, 2 + k, riga, 2 + k).Style.Numberformat.Format = "dd/mm/yyyy"
+            ws.Cells(primaRiga, 4 + k, riga, 5 + k).Style.Numberformat.Format = "#,##0.00"
             ws.View.FreezePanes(primaRiga, 1)
             ws.Cells(ws.Dimension.Address).AutoFitColumns()
 
             If confronto IsNot Nothing Then
                 Dim wc = package.Workbook.Worksheets.Add("Confronto")
-                riga = ScriviIntestazione(wc, testata, "Confronto con il file del fornitore: " & descrizioneConfronto)
-                ScriviTitoli(wc, riga, {"DDT fattura", "Data DDT", "Importo fattura", "DDT file fornitore", "Righe file", "Importo file", "Differenza", "Esito"})
+                riga = ScriviIntestazione(wc, testate, "Confronto con il file del fornitore: " & descrizioneConfronto)
+                ScriviTitoli(wc, riga, If(conFattura, {"Fattura"}, {}).Concat(
+                             {"DDT fattura", "Data DDT", "Importo fattura", "DDT file fornitore", "Righe file", "Importo file", "Differenza", "Esito"}).ToArray())
                 primaRiga = riga + 1
                 For Each c In confronto
                     riga += 1
-                    wc.Cells(riga, 1).Value = c.NumeroFattura
-                    If c.DataDdt.HasValue Then wc.Cells(riga, 2).Value = c.DataDdt.Value
-                    If c.ImportoFattura.HasValue Then wc.Cells(riga, 3).Value = c.ImportoFattura.Value
-                    wc.Cells(riga, 4).Value = c.NumeroFile
-                    wc.Cells(riga, 5).Value = c.RigheFile
-                    If c.ImportoFile.HasValue Then wc.Cells(riga, 6).Value = c.ImportoFile.Value
-                    If c.Differenza.HasValue Then wc.Cells(riga, 7).Value = c.Differenza.Value
-                    wc.Cells(riga, 8).Value = c.Esito
+                    If conFattura Then wc.Cells(riga, 1).Value = c.Fattura
+                    wc.Cells(riga, 1 + k).Value = c.NumeroFattura
+                    If c.DataDdt.HasValue Then wc.Cells(riga, 2 + k).Value = c.DataDdt.Value
+                    If c.ImportoFattura.HasValue Then wc.Cells(riga, 3 + k).Value = c.ImportoFattura.Value
+                    wc.Cells(riga, 4 + k).Value = c.NumeroFile
+                    wc.Cells(riga, 5 + k).Value = c.RigheFile
+                    If c.ImportoFile.HasValue Then wc.Cells(riga, 6 + k).Value = c.ImportoFile.Value
+                    If c.Differenza.HasValue Then wc.Cells(riga, 7 + k).Value = c.Differenza.Value
+                    wc.Cells(riga, 8 + k).Value = c.Esito
                     If c.Esito <> EsitoOk Then
-                        wc.Cells(riga, 1, riga, 8).Style.Fill.PatternType = ExcelFillStyle.Solid
-                        wc.Cells(riga, 1, riga, 8).Style.Fill.BackgroundColor.SetColor(ColoreEsito(c.Esito))
+                        wc.Cells(riga, 1, riga, 8 + k).Style.Fill.PatternType = ExcelFillStyle.Solid
+                        wc.Cells(riga, 1, riga, 8 + k).Style.Fill.BackgroundColor.SetColor(ColoreEsito(c.Esito))
                     End If
                 Next
                 riga += 1
                 wc.Cells(riga, 1).Value = "TOTALE"
-                wc.Cells(riga, 3).Formula = $"SUM(C{primaRiga}:C{riga - 1})"
-                wc.Cells(riga, 6).Formula = $"SUM(F{primaRiga}:F{riga - 1})"
-                wc.Cells(riga, 7).Formula = $"C{riga}-F{riga}"
-                wc.Cells(riga, 1, riga, 8).Style.Font.Bold = True
-                wc.Cells(riga, 1, riga, 8).Style.Border.Top.Style = ExcelBorderStyle.Thin
-                wc.Cells(primaRiga, 2, riga, 2).Style.Numberformat.Format = "dd/mm/yyyy"
-                wc.Cells(primaRiga, 3, riga, 3).Style.Numberformat.Format = "#,##0.00"
-                wc.Cells(primaRiga, 6, riga, 7).Style.Numberformat.Format = "#,##0.00"
+                wc.Cells(riga, 3 + k).Formula = $"SUM({L(3 + k)}{primaRiga}:{L(3 + k)}{riga - 1})"
+                wc.Cells(riga, 6 + k).Formula = $"SUM({L(6 + k)}{primaRiga}:{L(6 + k)}{riga - 1})"
+                wc.Cells(riga, 7 + k).Formula = $"{L(3 + k)}{riga}-{L(6 + k)}{riga}"
+                wc.Cells(riga, 1, riga, 8 + k).Style.Font.Bold = True
+                wc.Cells(riga, 1, riga, 8 + k).Style.Border.Top.Style = ExcelBorderStyle.Thin
+                wc.Cells(primaRiga, 2 + k, riga, 2 + k).Style.Numberformat.Format = "dd/mm/yyyy"
+                wc.Cells(primaRiga, 3 + k, riga, 3 + k).Style.Numberformat.Format = "#,##0.00"
+                wc.Cells(primaRiga, 6 + k, riga, 7 + k).Style.Numberformat.Format = "#,##0.00"
                 wc.View.FreezePanes(primaRiga, 1)
                 wc.Cells(wc.Dimension.Address).AutoFitColumns()
                 wc.Select()
@@ -427,11 +468,11 @@ Public Module ModuloConfrontoDdtFattura
         End Select
     End Function
 
-    Private Function ScriviIntestazione(ws As ExcelWorksheet, t As TestataFattura, titolo As String) As Integer
+    Private Function ScriviIntestazione(ws As ExcelWorksheet, testate As List(Of TestataFattura), titolo As String) As Integer
         ws.Cells(1, 1).Value = titolo
         ws.Cells(1, 1).Style.Font.Bold = True
         ws.Cells(1, 1).Style.Font.Size = 14
-        ws.Cells(2, 1).Value = $"{t.Fornitore} - fattura {t.NumeroFattura} del {t.DataFattura:dd/MM/yyyy} - totale documento {t.TotaleDocumento:N2}"
+        ws.Cells(2, 1).Value = DescriviFatture(testate)
         ws.Cells(2, 1).Style.Font.Italic = True
         Return 4
     End Function

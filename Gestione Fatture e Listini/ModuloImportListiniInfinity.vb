@@ -235,6 +235,114 @@ Module ModuloImportListiniInfinity
         End Using
     End Sub
 
+    Public Const FornitoreInalcaAs400 As String = "00007003"
+    Private Const ClienteInalcaOrdtes As String = "23649"
+
+    ''' <summary>
+    ''' Da eseguire dopo SalvaFattureAS400SuSQL: per le fatture Inalca scrive in Fatture_AS400.LIALIS il
+    ''' listino (TLIST) dell'ordine in ULTROCCHI.ORDTES (cliente 23649), cercato per numero fattura
+    ''' (NUFAT = MOANFT) e data fattura (DAFFA = MOADFT in formato AAAAMMGG). Una fattura può
+    ''' raggruppare bolle con listini diversi (es. GM e 71): si usa prima il listino della bolla
+    ''' (TBOLL/TDTBO = MOANBO/MOADBO) e, se la bolla non si trova, quello più frequente della fattura.
+    ''' Aggiorna le righe importate da dataInizio e quelle precedenti ancora senza listino.
+    ''' Restituisce le righe aggiornate e quelle rimaste senza listino.
+    ''' </summary>
+    Public Function AggiornaListinoFattureInalca(dataInizio As Date) As (Aggiornate As Integer, SenzaListino As Integer)
+        Const ambito As String = "f.MOAFOR = @for AND (f.MOADBO >= @dataInizio OR f.LIALIS IS NULL)"
+
+        Using conn As New SqlConnection(connectionString)
+            conn.Open()
+
+            Dim primaFattura As Object
+            Using cmd As New SqlCommand("SELECT MIN(f.MOADFT) FROM Fatture_AS400 f WHERE " & ambito, conn)
+                cmd.Parameters.AddWithValue("@for", FornitoreInalcaAs400)
+                cmd.Parameters.AddWithValue("@dataInizio", dataInizio)
+                primaFattura = cmd.ExecuteScalar()
+            End Using
+            If primaFattura Is Nothing OrElse primaFattura Is DBNull.Value Then Return (0, 0)
+
+            ' Ordini fatturati del cliente Inalca su AS400 dalla prima data fattura da aggiornare
+            Dim ordini As New DataTable()
+            ordini.Columns.Add("NUFAT", GetType(Integer))
+            ordini.Columns.Add("DAFFA", GetType(Date))
+            ordini.Columns.Add("TBOLL", GetType(Integer))
+            ordini.Columns.Add("TDTBO", GetType(Date))
+            ordini.Columns.Add("TLIST", GetType(String))
+            Dim as400ConnString As String = "Provider=IBMDA400;Data Source=192.168.2.200;User Id=EDPUSER;Password=EDPUSER;"
+            Using connAs400 As New OleDbConnection(as400ConnString)
+                connAs400.Open()
+                Dim sql As String = "SELECT NUFAT, DAFFA, TBOLL, TDTBO, TLIST FROM ULTROCCHI.ORDTES " &
+                                    $"WHERE CDCLI = '{ClienteInalcaOrdtes}' AND NUFAT <> 0 AND TLIST <> ' ' " &
+                                    $"AND DAFFA >= {CDate(primaFattura):yyyyMMdd} " &
+                                    "GROUP BY NUFAT, DAFFA, TBOLL, TDTBO, TLIST" ' raggruppare su AS400 è molto più veloce che leggere riga per riga
+                Using cmd As New OleDbCommand(sql, connAs400)
+                    Using rd As OleDbDataReader = cmd.ExecuteReader()
+                        While rd.Read()
+                            Dim daffa As Date, tdtbo As Date
+                            If Not Date.TryParseExact(rd("DAFFA").ToString(), "yyyyMMdd", Globalization.CultureInfo.InvariantCulture,
+                                                      Globalization.DateTimeStyles.None, daffa) Then Continue While
+                            Dim dataBolla As Object = DBNull.Value
+                            If Date.TryParseExact(rd("TDTBO").ToString(), "yyyyMMdd", Globalization.CultureInfo.InvariantCulture,
+                                                  Globalization.DateTimeStyles.None, tdtbo) Then dataBolla = tdtbo
+                            ordini.Rows.Add(Convert.ToInt32(rd("NUFAT")), daffa, Convert.ToInt32(rd("TBOLL")), dataBolla, rd("TLIST").ToString().Trim())
+                        End While
+                    End Using
+                End Using
+            End Using
+
+            Using trans = conn.BeginTransaction()
+                Try
+                    Using cmd As New SqlCommand("CREATE TABLE #Ordtes (NUFAT int, DAFFA datetime, TBOLL int, TDTBO datetime NULL, TLIST varchar(2))", conn, trans)
+                        cmd.ExecuteNonQuery()
+                    End Using
+                    Using bulk As New SqlBulkCopy(conn, SqlBulkCopyOptions.Default, trans) With {.DestinationTableName = "#Ordtes"}
+                        bulk.WriteToServer(ordini)
+                    End Using
+
+                    Dim sqlAggiorna As String = "
+                        UPDATE f SET LIALIS = NULL FROM Fatture_AS400 f WHERE " & ambito & ";
+
+                        -- Listino della bolla
+                        UPDATE f SET LIALIS = b.TLIST
+                        FROM Fatture_AS400 f
+                        CROSS APPLY (SELECT TOP 1 o.TLIST FROM #Ordtes o
+                                     WHERE o.NUFAT = f.MOANFT AND o.DAFFA = f.MOADFT AND o.TBOLL = f.MOANBO AND o.TDTBO = f.MOADBO
+                                     ORDER BY o.TLIST) b
+                        WHERE " & ambito & ";
+
+                        -- Bolla non trovata: listino più frequente della fattura
+                        UPDATE f SET LIALIS = x.TLIST
+                        FROM Fatture_AS400 f
+                        CROSS APPLY (SELECT TOP 1 o.TLIST FROM #Ordtes o
+                                     WHERE o.NUFAT = f.MOANFT AND o.DAFFA = f.MOADFT
+                                     GROUP BY o.TLIST ORDER BY COUNT(*) DESC, o.TLIST) x
+                        WHERE " & ambito & ";
+
+                        SELECT SUM(CASE WHEN f.LIALIS IS NOT NULL THEN 1 ELSE 0 END), SUM(CASE WHEN f.LIALIS IS NULL THEN 1 ELSE 0 END)
+                        FROM Fatture_AS400 f WHERE f.MOAFOR = @for AND (f.MOADBO >= @dataInizio OR f.MOADFT >= @primaFattura);
+
+                        DROP TABLE #Ordtes;"
+                    Dim esito As (Integer, Integer)
+                    Using cmd As New SqlCommand(sqlAggiorna, conn, trans)
+                        cmd.CommandTimeout = 300
+                        cmd.Parameters.AddWithValue("@for", FornitoreInalcaAs400)
+                        cmd.Parameters.AddWithValue("@dataInizio", dataInizio)
+                        cmd.Parameters.AddWithValue("@primaFattura", primaFattura)
+                        Using rd As SqlDataReader = cmd.ExecuteReader()
+                            rd.Read()
+                            esito = (If(rd.IsDBNull(0), 0, rd.GetInt32(0)), If(rd.IsDBNull(1), 0, rd.GetInt32(1)))
+                        End Using
+                    End Using
+                    trans.Commit()
+                    Return esito
+                Catch
+                    trans.Rollback()
+                    Throw
+                End Try
+            End Using
+        End Using
+    End Function
+
     Public Function GetListinoInfinity(dataInizio As Date) As DataTable
         Dim dtListino As New DataTable()
 

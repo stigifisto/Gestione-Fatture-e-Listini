@@ -86,7 +86,8 @@ Partial Class frmVisualizzaFatturaElettronica
         Me.lblNumeroAiuto.Name = "lblNumeroAiuto"
         Me.lblNumeroAiuto.Size = New System.Drawing.Size(380, 13)
         Me.lblNumeroAiuto.TabIndex = 10
-        Me.lblNumeroAiuto.Text = "anche parziale: cerca senza limiti di data, in tutti i fornitori se non ne scegli uno"
+        Me.lblNumeroAiuto.Text = "anche parziale: cerca senza limiti di data, in tutti i fornitori se non ne scegli uno. " &
+            "Ctrl/Maiusc+clic per selezionare più fatture"
         '
         'btnVisualizza
         '
@@ -165,7 +166,7 @@ Partial Class frmVisualizzaFatturaElettronica
         Me.dgvFatture.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize
         Me.dgvFatture.Dock = System.Windows.Forms.DockStyle.Fill
         Me.dgvFatture.Location = New System.Drawing.Point(0, 90)
-        Me.dgvFatture.MultiSelect = False
+        Me.dgvFatture.MultiSelect = True
         Me.dgvFatture.Name = "dgvFatture"
         Me.dgvFatture.ReadOnly = True
         Me.dgvFatture.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect
