@@ -2,12 +2,12 @@
 Imports System.Text.RegularExpressions
 
 ''' <summary>
-''' Listini Inalca (fornitore AS400 00007003), riconosciuti dal nome del file:
-''' - "... CAPO D'ORLANDO ..." (PDF)                    -> Inalca Sicilia, listino ME (con promozioni PM)
-''' - "Listino Guardamiglio Sicilia Settimana NN" (PDF) -> Inalca Guardamiglio Sicilia, listino ME
-''' - "... MONTAGNA ..." (Excel)                         -> Inalca Suino, listino 71
-''' - "Listino Guardamiglio NN" (Excel)                  -> Inalca, listino 71, e insieme
-'''                                                         Inalca Guardamiglio, listino GM (+0,50 €/kg)
+''' Listini Inalca (fornitore AS400 00007003). I nomi dei file cambiano spesso, quindi il listino
+''' non si ricava dal nome: lo sceglie l'utente da un elenco a ogni caricamento.
+''' - Capo d'Orlando (PDF)       -> Inalca Sicilia, listino ME (con promozioni PM)
+''' - Guardamiglio Sicilia (PDF) -> Inalca Guardamiglio Sicilia, listino ME
+''' - Suino MONTAGNA (Excel)     -> Inalca Suino, listino 71
+''' - Base Guardamiglio (Excel)  -> Inalca, listino 71, e insieme Inalca Guardamiglio, listino GM (+0,50 €/kg)
 ''' </summary>
 Public Module ModuloListiniInalca
 
@@ -23,28 +23,11 @@ Public Module ModuloListiniInalca
     Private ReadOnly Mesi As String() = {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
                                          "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"}
 
-    ''' <summary>Tipo di listino Inalca dal nome del file, Nothing se non riconosciuto.</summary>
-    Public Function TipoListinoInalca(percorso As String) As String
-        Dim nome As String = Regex.Replace(IO.Path.GetFileNameWithoutExtension(percorso).ToUpperInvariant(), "[\s_]+", " ").Trim()
-        If Regex.IsMatch(nome, "CAPO\s*D\W?\s*ORLANDO") Then Return TipoCapoDOrlando
-        If nome.Contains("MONTAGNA") Then Return TipoSuino
-        If nome.StartsWith("LISTINO GUARDAMIGLIO SICILIA") Then Return TipoGuardamiglioSicilia
-        If nome.StartsWith("LISTINO GUARDAMIGLIO") Then Return TipoBase
-        Return Nothing
-    End Function
-
-    Public Function IsListinoPdf(tipo As String) As Boolean
-        Return tipo = TipoCapoDOrlando OrElse tipo = TipoGuardamiglioSicilia
-    End Function
-
     ''' <summary>
-    ''' Tipo di listino dal nome del file; se il nome non viene riconosciuto lo fa scegliere da un
-    ''' elenco (solo i listini PDF se soloPdf). Nothing se l'utente annulla.
+    ''' Fa scegliere all'utente, da un elenco, il listino Inalca in cui caricare le righe del file
+    ''' (solo i listini PDF se soloPdf). Nothing se l'utente annulla.
     ''' </summary>
-    Public Function TipoListinoInalcaOScelta(owner As IWin32Window, percorso As String, soloPdf As Boolean) As String
-        Dim tipo As String = TipoListinoInalca(percorso)
-        If tipo IsNot Nothing AndAlso (Not soloPdf OrElse IsListinoPdf(tipo)) Then Return tipo
-
+    Public Function SceltaListinoInalca(owner As IWin32Window, percorso As String, soloPdf As Boolean) As String
         Dim scelte As New List(Of (Tipo As String, Testo As String)) From {
             (TipoCapoDOrlando, "Sicilia Capo d'Orlando (PDF) - listino ME, con promozioni PM"),
             (TipoGuardamiglioSicilia, "Guardamiglio Sicilia (PDF) - listino ME")}
@@ -53,7 +36,7 @@ Public Module ModuloListiniInalca
             scelte.Add((TipoSuino, "Suino MONTAGNA (Excel, colonna ""Prezzo settimana corrente"") - listino 71"))
         End If
 
-        Return ScegliTipoListino(owner, "Listino Inalca", percorso, scelte)
+        Return ScegliTipoListino(owner, "Listino Inalca", percorso, scelte, "Scegli il listino Inalca in cui caricare le righe del file:")
     End Function
 
     ''' <summary>Lunedì della settimana ISO indicata, nell'anno che la rende più vicina a oggi.</summary>
@@ -67,7 +50,10 @@ Public Module ModuloListiniInalca
         Return migliore
     End Function
 
-    ''' <summary>Numero della settimana nel nome del file ("Settimana 45", "Sett. 45", "Guardamiglio 45").</summary>
+    ''' <summary>
+    ''' Numero della settimana nel nome del file ("Settimana 45", "Sett. 45", "Guardamiglio 45"). Solo
+    ''' ripiego per la decorrenza quando il contenuto del file non la riporta.
+    ''' </summary>
     Public Function SettimanaDaNome(percorso As String) As Integer?
         Dim nome As String = IO.Path.GetFileNameWithoutExtension(percorso)
         Dim m As Match = Regex.Match(nome, "(?:settimana|sett\.?|guardamiglio)\s*(\d{1,2})(?!\d)", RegexOptions.IgnoreCase)

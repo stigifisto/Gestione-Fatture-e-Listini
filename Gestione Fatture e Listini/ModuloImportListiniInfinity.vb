@@ -166,11 +166,17 @@ Module ModuloImportListiniInfinity
                 Next
             End Try
 
-            Dim sql As String = "SELECT DISTINCT MOAFOR, MOACOD, MOADES, MOAQTA, MOAPRZ, " &
+            ' Codice articolo del fornitore da OACOF04L (moasoc=cofsoc, moafor=coffor, moacod=cofcod).
+            ' Per alcuni articoli lo stesso fornitore ha più codici: se ne tiene uno solo (il minore),
+            ' altrimenti la join duplicherebbe le righe fattura.
+            Dim sql As String = "SELECT DISTINCT MOAFOR, MOACOD, COFCOF, MOADES, MOAQTA, MOAPRZ, " &
                                 "MOAVAV, MOASC1, MOASC2, MOASC3, MOASC4, MOACDC, entdescr, MOADBO, " &
                                 "MOANBO, MOADFT, MOANFT " &
                                 "FROM inadati.oamoa06l " &
                                 "left join inadati.anent02l on moasoc = entsocieta and ENTTPRIFAN ='CDC' and moacdc = ententita " &
+                                "left join (SELECT COFSOC, COFFOR, COFCOD, MIN(COFCOF) AS COFCOF FROM inadati.oacof04l " &
+                                "WHERE COFCOF <> ' ' GROUP BY COFSOC, COFFOR, COFCOD) cof " &
+                                "on moasoc = cof.cofsoc and moafor = cof.coffor and moacod = cof.cofcod " &
                                 $"WHERE moasoc = 'GRD' and moadbo >= '{dataInizio:yyyy-MM-dd}' " &
                                 "AND MOACOD BETWEEN '000001' AND '999999' " &
                                 "ORDER BY moafor, moadbo, moanbo, moacod"
@@ -188,8 +194,8 @@ Module ModuloImportListiniInfinity
     Public Sub SalvaFattureAS400SuSQL(dt As DataTable, dataInizio As Date, Optional progress As IProgress(Of Integer) = Nothing)
         Dim sqlDelete As String = "DELETE FROM Fatture_AS400 WHERE MOADBO >= @dataInizio"
         Dim sqlInsert As String = "INSERT INTO Fatture_AS400 (" &
-        "MOAFOR, MOACOD, MOADES, MOAQTA, MOAPRZ, MOAVAV, MOASC1, MOASC2, MOASC3, MOASC4, MOACDC, ENTDESCR, MOADBO, MOANBO, MOADFT, MOANFT) " &
-        "VALUES (@moafor, @moacod, @moades, @moaqta, @moaprz, @moavav, @moasc1, @moasc2, @moasc3, @moasc4, @moacdc, @entdescr, @moadbo, @moanbo, @moadft, @moanft)"
+        "MOAFOR, MOACOD, COFCOF, MOADES, MOAQTA, MOAPRZ, MOAVAV, MOASC1, MOASC2, MOASC3, MOASC4, MOACDC, ENTDESCR, MOADBO, MOANBO, MOADFT, MOANFT) " &
+        "VALUES (@moafor, @moacod, @cofcof, @moades, @moaqta, @moaprz, @moavav, @moasc1, @moasc2, @moasc3, @moasc4, @moacdc, @entdescr, @moadbo, @moanbo, @moadft, @moanft)"
 
         Using conn As New SqlConnection(connectionString)
             conn.Open()
@@ -206,6 +212,7 @@ Module ModuloImportListiniInfinity
                         Using cmd As New SqlCommand(sqlInsert, conn, trans)
                             cmd.Parameters.AddWithValue("@moafor", row("MOAFOR"))
                             cmd.Parameters.AddWithValue("@moacod", row("MOACOD"))
+                            cmd.Parameters.AddWithValue("@cofcof", If(IsDBNull(row("COFCOF")) OrElse row("COFCOF").ToString().Trim() = "", DBNull.Value, CObj(row("COFCOF").ToString().Trim())))
                             cmd.Parameters.AddWithValue("@moades", row("MOADES"))
                             cmd.Parameters.AddWithValue("@moaqta", row("MOAQTA"))
                             cmd.Parameters.AddWithValue("@moaprz", row("MOAPRZ"))

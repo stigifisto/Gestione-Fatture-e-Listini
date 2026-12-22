@@ -257,6 +257,7 @@ Public Class frmPrezziAS400
                 f.MOACDC AS CentroCosto,
                 f.ENTDESCR AS DescrizioneCentroCosto,
                 f.MOACOD AS CodiceArticolo,
+                f.COFCOF AS CodiceArticoloFornitore,
                 f.MOADES AS DescrizioneArticolo,
                 f.MOADBO AS DataBolla,
                 f.MOANBO AS NumeroBolla,
@@ -309,9 +310,7 @@ Public Class frmPrezziAS400
             WHERE f.MOAFOR = @fornitore
               AND f.MOADBO BETWEEN @dal AND @al
             ORDER BY f.MOADBO, f.MOANBO"
-        'f.COFCOF AS CodiceArticoloFornitore,
         'AND TRY_CAST(fl.MOACDC AS DECIMAL(10,2)) = f.MOACDC
-        'AND l.CodiceArticoloFornitore = f.COFCOF
         Dim dt As New DataTable()
 
         Using conn As New SqlConnection(connectionString)

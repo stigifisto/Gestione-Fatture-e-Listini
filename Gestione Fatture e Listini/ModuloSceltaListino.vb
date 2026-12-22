@@ -1,8 +1,8 @@
 Imports System.Text.RegularExpressions
 
 ''' <summary>
-''' Riconoscimento del tipo di listino dal nome del file per i fornitori con una sola voce in
-''' combo (Aia, Inalca) e finestra di scelta quando il nome non basta.
+''' Tipo di listino per i fornitori con una sola voce in combo: Aia lo riconosce dal nome del file
+''' (con la finestra di scelta se il nome non basta), Inalca lo fa sempre scegliere all'utente.
 ''' </summary>
 Public Module ModuloSceltaListino
 
@@ -37,18 +37,19 @@ Public Module ModuloSceltaListino
             (TipoAiaCoopSicilia, "Aia Coop Sicilia - listino 04, promozioni P4")})
     End Function
 
-    ''' <summary>Finestra con l'elenco dei listini possibili per un file non riconosciuto. Nothing se si annulla.</summary>
+    ''' <summary>Finestra con l'elenco dei listini possibili per il file. Nothing se si annulla.</summary>
     Public Function ScegliTipoListino(owner As IWin32Window, titolo As String, percorso As String,
-                                      scelte As List(Of (Tipo As String, Testo As String))) As String
+                                      scelte As List(Of (Tipo As String, Testo As String)),
+                                      Optional messaggio As String = "Dal nome del file non riconosco il tipo di listino. Scegli il listino da caricare:") As String
         Using frm As New Form With {
                 .Text = titolo, .FormBorderStyle = FormBorderStyle.FixedDialog, .MaximizeBox = False, .MinimizeBox = False,
-                .StartPosition = FormStartPosition.CenterParent, .ClientSize = New Drawing.Size(560, 110 + scelte.Count * 26), .ShowInTaskbar = False}
-            Dim lbl As New Label With {.AutoSize = False, .Location = New Drawing.Point(12, 10), .Size = New Drawing.Size(536, 44),
-                .Text = "Dal nome del file non riconosco il tipo di listino:" & vbCrLf & IO.Path.GetFileName(percorso) & vbCrLf & "Scegli il listino da caricare:"}
+                .StartPosition = FormStartPosition.CenterParent, .ClientSize = New Drawing.Size(560, 120 + scelte.Count * 26), .ShowInTaskbar = False}
+            Dim lbl As New Label With {.AutoSize = False, .Location = New Drawing.Point(12, 10), .Size = New Drawing.Size(536, 52),
+                .Text = "File: " & IO.Path.GetFileName(percorso) & vbCrLf & vbCrLf & messaggio}
             frm.Controls.Add(lbl)
             Dim radio As New List(Of RadioButton)()
             For i As Integer = 0 To scelte.Count - 1
-                Dim rb As New RadioButton With {.Text = scelte(i).Testo, .AutoSize = True, .Location = New Drawing.Point(20, 60 + i * 26), .Tag = scelte(i).Tipo}
+                Dim rb As New RadioButton With {.Text = scelte(i).Testo, .AutoSize = True, .Location = New Drawing.Point(20, 70 + i * 26), .Tag = scelte(i).Tipo}
                 radio.Add(rb)
                 frm.Controls.Add(rb)
             Next

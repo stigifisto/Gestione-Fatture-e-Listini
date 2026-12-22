@@ -18,16 +18,17 @@ Public Class FrmEstrattore
         Dim excelOutput As String = txtSalva.Text
         Dim fornitore As String = cmbFornitori.Text
 
-        ' Aia e Inalca hanno una sola voce: il listino si riconosce dal nome del file o, se il nome
-        ' non basta, si sceglie da un elenco (per Inalca solo i listini PDF: gli Excel si caricano
-        ' dal pulsante del file Excel)
+        ' Aia e Inalca hanno una sola voce. Aia: il listino si riconosce dal nome del file o, se il
+        ' nome non basta, si sceglie da un elenco. Inalca: i nomi dei file cambiano spesso, quindi il
+        ' listino lo sceglie sempre l'utente (qui solo i listini PDF: gli Excel si caricano dal
+        ' pulsante del file Excel)
         Dim tipoDaFile As String = Nothing
         If fornitore = "Aia" Then
             tipoDaFile = TipoListinoAiaOScelta(Me, pdfInput)
             If tipoDaFile Is Nothing Then Exit Sub
             fornitore = tipoDaFile
         ElseIf fornitore = "Inalca" Then
-            tipoDaFile = TipoListinoInalcaOScelta(Me, pdfInput, soloPdf:=True)
+            tipoDaFile = SceltaListinoInalca(Me, pdfInput, soloPdf:=True)
             If tipoDaFile Is Nothing Then Exit Sub
             fornitore = tipoDaFile
         End If
@@ -73,16 +74,15 @@ Public Class FrmEstrattore
                     ImpostaStato("Caricamento dati Excel e interrogazione AS400...")
                     CaricaExcelInGriglia(excelOutput, tipoDaFile)
 
-                    If tipoDaFile = TipoGuardamiglioSicilia Then
-                        ' Decorrenza: lunedì della settimana indicata nel nome del file
+                    ImpostaStato("Estrazione data validità dal PDF...")
+                    Dim dataValidita As Date? = EstrapolDataValidita(pdfInput)
+                    If Not dataValidita.HasValue AndAlso tipoDaFile = TipoGuardamiglioSicilia Then
+                        ' Ripiego: lunedì della settimana indicata nel nome del file
                         Dim sett As Integer? = SettimanaDaNome(pdfInput)
-                        If sett.HasValue Then dtpIni.Value = LunediSettimana(sett.Value)
-                    Else
-                        ImpostaStato("Estrazione data validità dal PDF...")
-                        Dim dataValidita As Date? = EstrapolDataValidita(pdfInput)
-                        If dataValidita.HasValue Then
-                            dtpIni.Value = dataValidita.Value
-                        End If
+                        If sett.HasValue Then dataValidita = LunediSettimana(sett.Value)
+                    End If
+                    If dataValidita.HasValue Then
+                        dtpIni.Value = dataValidita.Value
                     End If
                 End If
             End Using
@@ -187,8 +187,8 @@ Public Class FrmEstrattore
         End Try
     End Sub
 
-    ' Tipo del listino Aia o Inalca caricato in griglia (es. "Aia MD Sud", "Inalca Suino"),
-    ' riconosciuto dal nome del file o scelto dall'utente
+    ' Tipo del listino Aia o Inalca caricato in griglia (es. "Aia MD Sud", "Inalca Suino"):
+    ' per Aia riconosciuto dal nome del file o scelto dall'utente, per Inalca scelto dall'utente
     Private tipoListino As String
 
     Private Sub CaricaExcelInGriglia(percorso As String, Optional tipoDaFile As String = Nothing)
@@ -203,8 +203,8 @@ Public Class FrmEstrattore
             ImpostaStato("Lettura file Excel...")
             Dim dtExcel As DataTable
             If cmbLiafor.Text = "Inalca" Then
-                ' Nome non riconosciuto: si sceglie il listino da un elenco
-                Dim tipo As String = If(tipoDaFile, TipoListinoInalcaOScelta(Me, percorso, soloPdf:=False))
+                ' Il listino lo sceglie l'utente (se non già scelto per il PDF appena trasformato)
+                Dim tipo As String = If(tipoDaFile, SceltaListinoInalca(Me, percorso, soloPdf:=False))
                 If tipo Is Nothing Then Exit Sub
                 Dim decorrenza As Date? = Nothing
                 If tipo = TipoBase Then
