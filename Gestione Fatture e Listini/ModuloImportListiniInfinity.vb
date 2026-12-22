@@ -191,47 +191,64 @@ Module ModuloImportListiniInfinity
         Return dtFatture
     End Function
 
+    ''' <summary>
+    ''' Sostituisce su Fatture_AS400 le righe con data bolla dal giorno indicato: cancella e
+    ''' reinserisce in un'unica transazione, scrivendo le righe tutte insieme con SqlBulkCopy
+    ''' (inserite una alla volta si andava a circa 900 righe al minuto).
+    ''' </summary>
     Public Sub SalvaFattureAS400SuSQL(dt As DataTable, dataInizio As Date, Optional progress As IProgress(Of Integer) = Nothing)
-        Dim sqlDelete As String = "DELETE FROM Fatture_AS400 WHERE MOADBO >= @dataInizio"
-        Dim sqlInsert As String = "INSERT INTO Fatture_AS400 (" &
-        "MOAFOR, MOACOD, COFCOF, MOADES, MOAQTA, MOAPRZ, MOAVAV, MOASC1, MOASC2, MOASC3, MOASC4, MOACDC, ENTDESCR, MOADBO, MOANBO, MOADFT, MOANFT) " &
-        "VALUES (@moafor, @moacod, @cofcof, @moades, @moaqta, @moaprz, @moavav, @moasc1, @moasc2, @moasc3, @moasc4, @moacdc, @entdescr, @moadbo, @moanbo, @moadft, @moanft)"
+        ' Righe nel formato della tabella SQL, con le stesse regole del vecchio inserimento riga per
+        ' riga: sconti nulli a 0, codice articolo fornitore vuoto a NULL.
+        Dim righe As New DataTable()
+        righe.Columns.Add("MOAFOR", GetType(String))
+        righe.Columns.Add("MOACOD", GetType(String))
+        righe.Columns.Add("COFCOF", GetType(String))
+        righe.Columns.Add("MOADES", GetType(String))
+        For Each nome As String In {"MOAQTA", "MOAPRZ", "MOAVAV", "MOASC1", "MOASC2", "MOASC3", "MOASC4"}
+            righe.Columns.Add(nome, GetType(Decimal))
+        Next
+        righe.Columns.Add("MOACDC", GetType(String))
+        righe.Columns.Add("ENTDESCR", GetType(String))
+        righe.Columns.Add("MOADBO", GetType(Date))
+        righe.Columns.Add("MOANBO", GetType(Integer))
+        righe.Columns.Add("MOADFT", GetType(Date))
+        righe.Columns.Add("MOANFT", GetType(Integer))
+
+        Dim haCofcof As Boolean = dt.Columns.Contains("COFCOF")
+        For Each row As DataRow In dt.Rows
+            Dim cof As String = If(haCofcof AndAlso Not IsDBNull(row("COFCOF")), row("COFCOF").ToString().Trim(), "")
+            righe.Rows.Add(
+                row("MOAFOR"), row("MOACOD"), If(cof = "", DBNull.Value, CObj(cof)), row("MOADES"),
+                ValoreDecimale(row("MOAQTA"), DBNull.Value), ValoreDecimale(row("MOAPRZ"), DBNull.Value), ValoreDecimale(row("MOAVAV"), DBNull.Value),
+                ValoreDecimale(row("MOASC1"), 0D), ValoreDecimale(row("MOASC2"), 0D), ValoreDecimale(row("MOASC3"), 0D), ValoreDecimale(row("MOASC4"), 0D),
+                row("MOACDC"), row("entdescr"),
+                ValoreData(row("MOADBO")), ValoreIntero(row("MOANBO")), ValoreData(row("MOADFT")), ValoreIntero(row("MOANFT")))
+        Next
 
         Using conn As New SqlConnection(connectionString)
             conn.Open()
             Using trans = conn.BeginTransaction()
                 Try
-                    Using cmdDel As New SqlCommand(sqlDelete, conn, trans)
+                    Using cmdDel As New SqlCommand("DELETE FROM Fatture_AS400 WHERE MOADBO >= @dataInizio", conn, trans)
+                        cmdDel.CommandTimeout = 600
                         cmdDel.Parameters.AddWithValue("@dataInizio", dataInizio)
                         cmdDel.ExecuteNonQuery()
                     End Using
 
-                    For i As Integer = 0 To dt.Rows.Count - 1
-                        Dim row As DataRow = dt.Rows(i)
+                    Using bulk As New SqlBulkCopy(conn, SqlBulkCopyOptions.Default, trans)
+                        bulk.DestinationTableName = "dbo.Fatture_AS400"
+                        bulk.BulkCopyTimeout = 600
+                        bulk.BatchSize = 5000
+                        For Each col As DataColumn In righe.Columns
+                            bulk.ColumnMappings.Add(col.ColumnName, col.ColumnName)
+                        Next
+                        If progress IsNot Nothing Then
+                            bulk.NotifyAfter = 1000
+                            AddHandler bulk.SqlRowsCopied, Sub(sender, e) progress.Report(CInt(e.RowsCopied))
+                        End If
+                        bulk.WriteToServer(righe)
+                    End Using
 
-                        Using cmd As New SqlCommand(sqlInsert, conn, trans)
-                            cmd.Parameters.AddWithValue("@moafor", row("MOAFOR"))
-                            cmd.Parameters.AddWithValue("@moacod", row("MOACOD"))
-                            cmd.Parameters.AddWithValue("@cofcof", If(IsDBNull(row("COFCOF")) OrElse row("COFCOF").ToString().Trim() = "", DBNull.Value, CObj(row("COFCOF").ToString().Trim())))
-                            cmd.Parameters.AddWithValue("@moades", row("MOADES"))
-                            cmd.Parameters.AddWithValue("@moaqta", row("MOAQTA"))
-                            cmd.Parameters.AddWithValue("@moaprz", row("MOAPRZ"))
-                            cmd.Parameters.AddWithValue("@moavav", row("MOAVAV"))
-                            cmd.Parameters.AddWithValue("@moasc1", If(IsDBNull(row("MOASC1")), 0, row("MOASC1")))
-                            cmd.Parameters.AddWithValue("@moasc2", If(IsDBNull(row("MOASC2")), 0, row("MOASC2")))
-                            cmd.Parameters.AddWithValue("@moasc3", If(IsDBNull(row("MOASC3")), 0, row("MOASC3")))
-                            cmd.Parameters.AddWithValue("@moasc4", If(IsDBNull(row("MOASC4")), 0, row("MOASC4")))
-                            cmd.Parameters.AddWithValue("@moacdc", If(IsDBNull(row("MOACDC")), DBNull.Value, row("MOACDC")))
-                            cmd.Parameters.AddWithValue("@entdescr", If(IsDBNull(row("entdescr")), DBNull.Value, row("entdescr")))
-                            cmd.Parameters.AddWithValue("@moadbo", row("MOADBO"))
-                            cmd.Parameters.AddWithValue("@moanbo", row("MOANBO"))
-                            cmd.Parameters.AddWithValue("@moadft", row("MOADFT"))
-                            cmd.Parameters.AddWithValue("@moanft", row("MOANFT"))
-                            cmd.ExecuteNonQuery()
-                        End Using
-
-                        If i Mod 100 = 99 Then progress?.Report(i + 1)
-                    Next
                     trans.Commit()
                     progress?.Report(dt.Rows.Count)
                 Catch ex As Exception
@@ -241,6 +258,18 @@ Module ModuloImportListiniInfinity
             End Using
         End Using
     End Sub
+
+    Private Function ValoreDecimale(v As Object, seNullo As Object) As Object
+        Return If(IsDBNull(v), seNullo, CObj(Convert.ToDecimal(v)))
+    End Function
+
+    Private Function ValoreData(v As Object) As Object
+        Return If(IsDBNull(v), DBNull.Value, CObj(Convert.ToDateTime(v)))
+    End Function
+
+    Private Function ValoreIntero(v As Object) As Object
+        Return If(IsDBNull(v), DBNull.Value, CObj(Convert.ToInt32(v)))
+    End Function
 
     Public Const FornitoreInalcaAs400 As String = "00007003"
     Private Const ClienteInalcaOrdtes As String = "23649"
